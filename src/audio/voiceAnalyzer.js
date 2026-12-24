@@ -451,77 +451,58 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
 
 /**
  * Combines real DSP/Meyda acoustic biomarkers with the browser-side
- * Wav2Vec2 SUPERB Speech Emotion Recognition neural model.
+ * Wav2Vec2 SUPERB Speech Emotion Recognition neural model (REQUIRED — no fallback).
  */
 async function fuseWithNeuralEmotion(dspReport, samples, sampleRate, options = {}) {
-  const { useNeural = true, onProgress = null } = options;
-  if (!useNeural) {
-    return dspReport;
-  }
+  const { onProgress = null } = options;
 
-  try {
-    const neural = await classifyEmotionFromPcm(samples, sampleRate, onProgress);
-    const { ang = 0, sad = 0, neu = 0, hap = 0 } = neural.rawScores || {};
+  const neural = await classifyEmotionFromPcm(samples, sampleRate, onProgress);
+  const { ang = 0, sad = 0, neu = 0, hap = 0 } = neural.rawScores || {};
 
-    // Neural emotional stress signal (0–100): high anger/tension or sadness/insecurity raises stress
-    const neuralStress = clamp(ang * 0.95 + sad * 0.58 + (100 - neu - hap) * 0.12, 6, 98);
+  // Neural emotional stress signal (0–100): high anger/tension or sadness/insecurity raises stress
+  const neuralStress = clamp(ang * 0.95 + sad * 0.58 + (100 - neu - hap) * 0.12, 6, 98);
 
-    // Hybrid fusion: 55% acoustic DSP/Meyda stress + 45% neural SER emotional stress
-    const fusedTension = Math.round(
-      clamp(dspReport.tension_score * 0.55 + neuralStress * 0.45, 8, 96),
-    );
+  // Hybrid fusion: 55% acoustic DSP/Meyda stress + 45% neural SER emotional stress
+  const fusedTension = Math.round(
+    clamp(dspReport.tension_score * 0.55 + neuralStress * 0.45, 8, 96),
+  );
 
-    const fusedLieProb = Math.round(
-      clamp(
-        dspReport.lie_probability * 0.52 +
-          neuralStress * 0.44 +
-          (ang >= 45 ? 5 : 0) -
-          (neu >= 60 ? 5 : 0),
-        6,
-        94,
-      ),
-    );
-    const fusedTruthProb = 100 - fusedLieProb;
+  const fusedLieProb = Math.round(
+    clamp(
+      dspReport.lie_probability * 0.52 +
+        neuralStress * 0.44 +
+        (ang >= 45 ? 5 : 0) -
+        (neu >= 60 ? 5 : 0),
+      6,
+      94,
+    ),
+  );
+  const fusedTruthProb = 100 - fusedLieProb;
 
-    let verdict = 'VERDADE PROVÁVEL';
-    if (fusedLieProb >= 72) verdict = 'PROVÁVEL MENTIRA';
-    else if (fusedLieProb >= 56) verdict = 'INCONSISTÊNCIA ELEVADA';
-    else if (fusedLieProb >= 40) verdict = 'INDÍCIO DE TENSÃO';
+  let verdict = 'VERDADE PROVÁVEL';
+  if (fusedLieProb >= 72) verdict = 'PROVÁVEL MENTIRA';
+  else if (fusedLieProb >= 56) verdict = 'INCONSISTÊNCIA ELEVADA';
+  else if (fusedLieProb >= 40) verdict = 'INDÍCIO DE TENSÃO';
 
-    const neuralInsight = `Rede neural SER (Wav2Vec2) classificou a emoção dominante como "${neural.dominantLabel}" com ${neural.confidence}% de confiança.`;
+  const neuralInsight = `Rede neural SER (Wav2Vec2) classificou a emoção dominante como "${neural.dominantLabel}" com ${neural.confidence}% de confiança.`;
 
-    return {
-      ...dspReport,
-      tension_score: fusedTension,
-      truth_probability: fusedTruthProb,
-      lie_probability: fusedLieProb,
-      verdict,
-      emotion: neural.dominantLabel,
-      metrics: {
-        ...dspReport.metrics,
-        analysis_engine: 'hybrid_neural',
-        neural_model: neural.model,
-        neural_confidence: neural.confidence,
-        neural_stress_score: Math.round(neuralStress),
-        emotions: neural.emotions,
-      },
-      insights: [neuralInsight, ...(dspReport.insights || [])],
-    };
-  } catch (err) {
-    console.warn('[SER] Fallback para análise acústica Meyda:', err?.message || err);
-    return {
-      ...dspReport,
-      metrics: {
-        ...dspReport.metrics,
-        analysis_engine: 'dsp_fallback',
-        neural_error: err?.message || 'Modelo neural indisponível neste dispositivo.',
-      },
-      insights: [
-        'Não foi possível executar o modelo neural neste momento; exibindo análise acústica via Meyda.',
-        ...(dspReport.insights || []),
-      ],
-    };
-  }
+  return {
+    ...dspReport,
+    tension_score: fusedTension,
+    truth_probability: fusedTruthProb,
+    lie_probability: fusedLieProb,
+    verdict,
+    emotion: neural.dominantLabel,
+    metrics: {
+      ...dspReport.metrics,
+      analysis_engine: 'hybrid_neural',
+      neural_model: neural.model,
+      neural_confidence: neural.confidence,
+      neural_stress_score: Math.round(neuralStress),
+      emotions: neural.emotions,
+    },
+    insights: [neuralInsight, ...(dspReport.insights || [])],
+  };
 }
 
 /**
