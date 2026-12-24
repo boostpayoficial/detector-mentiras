@@ -407,6 +407,58 @@ export default function ResultView({ analysis, onBack, onDelete }) {
         </div>
       )}
 
+      {/* Results & Emotions Legend */}
+      <div className="panel-forensic rounded-3xl p-4 space-y-3.5">
+        <h3 className="font-display text-sm font-semibold text-white">
+          Legenda dos Resultados
+        </h3>
+
+        <div className="space-y-2">
+          <div className="flex items-start gap-2.5 text-[11px] leading-snug">
+            <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400" />
+            <div>
+              <span className="font-semibold text-emerald-300">Verdade Provável (0% – 39%): </span>
+              <span className="text-slate-400">Voz estável, poucos micro-tremores, pitch firme e tom emocional equilibrado.</span>
+            </div>
+          </div>
+          <div className="flex items-start gap-2.5 text-[11px] leading-snug">
+            <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />
+            <div>
+              <span className="font-semibold text-amber-300">Indício de Tensão (40% – 55%): </span>
+              <span className="text-slate-400">Oscilação moderada de pitch, pausas ou leve alteração emocional na fala.</span>
+            </div>
+          </div>
+          <div className="flex items-start gap-2.5 text-[11px] leading-snug">
+            <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-orange-400" />
+            <div>
+              <span className="font-semibold text-orange-300">Inconsistência Elevada (56% – 71%): </span>
+              <span className="text-slate-400">Combinação de hesitações, variação vocal acentuada e sinais de desconforto.</span>
+            </div>
+          </div>
+          <div className="flex items-start gap-2.5 text-[11px] leading-snug">
+            <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500" />
+            <div>
+              <span className="font-semibold text-rose-300">Provável Mentira (72% – 100%): </span>
+              <span className="text-slate-400">Pico forte de estresse vocal, micro-tremores e tensão emocional simultânea.</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="pt-2.5 border-t border-slate-800/80 space-y-2">
+          <p className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-500">
+            Estados Emocionais (IA Neural SER)
+          </p>
+          <div className="grid grid-cols-1 gap-1.5 text-[11px] text-slate-400 leading-snug">
+            <div><strong className="text-slate-200">Neutro / Calmo:</strong> fala natural, controlada e sem picos de estresse.</div>
+            <div><strong className="text-slate-200">Feliz / Positivo:</strong> tom leve, aberto e energético.</div>
+            <div><strong className="text-slate-200">Raiva / Tenso:</strong> entonação rígida, irritação ou pressão vocal elevada.</div>
+            <div><strong className="text-slate-200">Desconforto / Defensivo:</strong> sinal de incômodo, rejeição ou postura fechada.</div>
+            <div><strong className="text-slate-200">Ansioso / Receio:</strong> voz apressada, incerta ou com leve instabilidade.</div>
+            <div><strong className="text-slate-200">Abatido / Triste:</strong> baixa energia, cansaço ou desânimo (peso mínimo no risco de mentira).</div>
+          </div>
+        </div>
+      </div>
+
       {/* Entertainment Disclaimer */}
       <div className="flex items-start gap-2 rounded-2xl border border-slate-800/80 bg-slate-950/60 p-3 text-[11px] text-slate-500 leading-relaxed">
         <Info className="h-4 w-4 shrink-0 text-slate-400 mt-0.5" />
