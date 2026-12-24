@@ -1,4 +1,5 @@
 import Meyda from 'meyda';
+import { classifyEmotionFromPcm } from './emotionModel.js';
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -429,6 +430,7 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
     verdict,
     emotion: dominantEmotion,
     metrics: {
+      analysis_engine: 'dsp_only',
       jitter_pct: Number(jitterPct.toFixed(2)),
       micro_tremor: Math.round(microTremorScore),
       pause_ratio_pct: Math.round(pauseRatioPct),
@@ -448,10 +450,85 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
 }
 
 /**
- * Decodes an uploaded audio file (WhatsApp .ogg/.opus, .mp3, .m4a, .wav, .webm)
- * and runs full forensic analysis.
+ * Combines real DSP/Meyda acoustic biomarkers with the browser-side
+ * Wav2Vec2 SUPERB Speech Emotion Recognition neural model.
  */
-export async function analyzeAudioFile(file) {
+async function fuseWithNeuralEmotion(dspReport, samples, sampleRate, options = {}) {
+  const { useNeural = true, onProgress = null } = options;
+  if (!useNeural) {
+    return dspReport;
+  }
+
+  try {
+    const neural = await classifyEmotionFromPcm(samples, sampleRate, onProgress);
+    const { ang = 0, sad = 0, neu = 0, hap = 0 } = neural.rawScores || {};
+
+    // Neural emotional stress signal (0–100): high anger/tension or sadness/insecurity raises stress
+    const neuralStress = clamp(ang * 0.95 + sad * 0.58 + (100 - neu - hap) * 0.12, 6, 98);
+
+    // Hybrid fusion: 55% acoustic DSP/Meyda stress + 45% neural SER emotional stress
+    const fusedTension = Math.round(
+      clamp(dspReport.tension_score * 0.55 + neuralStress * 0.45, 8, 96),
+    );
+
+    const fusedLieProb = Math.round(
+      clamp(
+        dspReport.lie_probability * 0.52 +
+          neuralStress * 0.44 +
+          (ang >= 45 ? 5 : 0) -
+          (neu >= 60 ? 5 : 0),
+        6,
+        94,
+      ),
+    );
+    const fusedTruthProb = 100 - fusedLieProb;
+
+    let verdict = 'VERDADE PROVÁVEL';
+    if (fusedLieProb >= 72) verdict = 'PROVÁVEL MENTIRA';
+    else if (fusedLieProb >= 56) verdict = 'INCONSISTÊNCIA ELEVADA';
+    else if (fusedLieProb >= 40) verdict = 'INDÍCIO DE TENSÃO';
+
+    const neuralInsight = `Rede neural SER (Wav2Vec2) classificou a emoção dominante como "${neural.dominantLabel}" com ${neural.confidence}% de confiança.`;
+
+    return {
+      ...dspReport,
+      tension_score: fusedTension,
+      truth_probability: fusedTruthProb,
+      lie_probability: fusedLieProb,
+      verdict,
+      emotion: neural.dominantLabel,
+      metrics: {
+        ...dspReport.metrics,
+        analysis_engine: 'hybrid_neural',
+        neural_model: neural.model,
+        neural_confidence: neural.confidence,
+        neural_stress_score: Math.round(neuralStress),
+        emotions: neural.emotions,
+      },
+      insights: [neuralInsight, ...(dspReport.insights || [])],
+    };
+  } catch (err) {
+    console.warn('[SER] Fallback para análise acústica Meyda:', err?.message || err);
+    return {
+      ...dspReport,
+      metrics: {
+        ...dspReport.metrics,
+        analysis_engine: 'dsp_fallback',
+        neural_error: err?.message || 'Modelo neural indisponível neste dispositivo.',
+      },
+      insights: [
+        'Não foi possível executar o modelo neural neste momento; exibindo análise acústica via Meyda.',
+        ...(dspReport.insights || []),
+      ],
+    };
+  }
+}
+
+/**
+ * Decodes an uploaded audio file (WhatsApp .ogg/.opus, .mp3, .m4a, .wav, .webm)
+ * and runs full hybrid forensic analysis (Meyda DSP + optional Neural SER).
+ */
+export async function analyzeAudioFile(file, options = {}) {
   const arrayBuffer = await file.arrayBuffer();
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) {
@@ -461,7 +538,8 @@ export async function analyzeAudioFile(file) {
   try {
     const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
     const mono = downmixToMono(audioBuffer);
-    return analyzePcmSignal(mono, audioBuffer.sampleRate, 'upload');
+    const dspReport = analyzePcmSignal(mono, audioBuffer.sampleRate, 'upload');
+    return await fuseWithNeuralEmotion(dspReport, mono, audioBuffer.sampleRate, options);
   } catch (err) {
     if (err?.message?.includes('curto') || err?.message?.includes('baixa')) {
       throw err;
@@ -473,16 +551,17 @@ export async function analyzeAudioFile(file) {
 }
 
 /**
- * Decodes a MediaRecorder Blob and runs full forensic analysis.
+ * Decodes a MediaRecorder Blob and runs full hybrid forensic analysis.
  */
-export async function analyzeAudioBlob(blob) {
+export async function analyzeAudioBlob(blob, options = {}) {
   const arrayBuffer = await blob.arrayBuffer();
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   const audioCtx = new AudioCtx();
   try {
     const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
     const mono = downmixToMono(audioBuffer);
-    return analyzePcmSignal(mono, audioBuffer.sampleRate, 'microphone');
+    const dspReport = analyzePcmSignal(mono, audioBuffer.sampleRate, 'microphone');
+    return await fuseWithNeuralEmotion(dspReport, mono, audioBuffer.sampleRate, options);
   } finally {
     audioCtx.close().catch(() => {});
   }
@@ -597,7 +676,7 @@ export async function startRealtimeCapture(onTelemetry) {
     pcmChunks.push(new Float32Array(channelData));
   };
 
-  async function stop() {
+  async function stop(options = {}) {
     if (meydaAnalyzer) {
       try { meydaAnalyzer.stop(); } catch { /* noop */ }
     }
@@ -626,10 +705,11 @@ export async function startRealtimeCapture(onTelemetry) {
         merged.set(chunk, offset);
         offset += chunk.length;
       }
-      return analyzePcmSignal(merged, sampleRate, 'microphone');
+      const dspReport = analyzePcmSignal(merged, sampleRate, 'microphone');
+      return await fuseWithNeuralEmotion(dspReport, merged, sampleRate, options);
     }
 
-    return analyzeAudioBlob(blob);
+    return analyzeAudioBlob(blob, options);
   }
 
   return { analyser, stop };

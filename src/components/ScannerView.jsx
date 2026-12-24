@@ -8,10 +8,12 @@ import {
   AudioLines,
   Activity,
   FileAudio,
+  Cpu,
 } from 'lucide-react';
 import LiveVisualizer from './LiveVisualizer.jsx';
 import ResultView from './ResultView.jsx';
 import { startRealtimeCapture, analyzeAudioFile } from '../audio/voiceAnalyzer.js';
+import { isEmotionModelLoaded, loadEmotionModel } from '../audio/emotionModel.js';
 import { api } from '../api.js';
 
 function formatTimer(seconds) {
@@ -29,6 +31,9 @@ export default function ScannerView({ onSaved }) {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [analyser, setAnalyser] = useState(null);
+  const [useNeural, setUseNeural] = useState(true);
+  const [neuralStatus, setNeuralStatus] = useState(isEmotionModelLoaded() ? 'ready' : 'idle'); // 'idle' | 'loading' | 'ready' | 'error'
+  const [progressInfo, setProgressInfo] = useState(null);
   const [telemetry, setTelemetry] = useState({
     energy: 0,
     pitch: 0,
@@ -43,11 +48,26 @@ export default function ScannerView({ onSaved }) {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
       if (sessionRef.current) {
-        sessionRef.current.stop().catch(() => {});
+        sessionRef.current.stop({ useNeural: false }).catch(() => {});
         sessionRef.current = null;
       }
     };
   }, []);
+
+  async function handlePreloadNeural() {
+    if (neuralStatus === 'loading' || neuralStatus === 'ready') return;
+    setError('');
+    setNeuralStatus('loading');
+    try {
+      await loadEmotionModel((info) => setProgressInfo(info));
+      setNeuralStatus('ready');
+      setProgressInfo(null);
+    } catch {
+      setNeuralStatus('error');
+      setProgressInfo(null);
+      setError('Não foi possível baixar o modelo neural agora. O app continuará funcionando com Meyda.');
+    }
+  }
 
   async function saveAnalysis(report, fallbackTitle) {
     const cleanTitle = title.trim() || fallbackTitle;
@@ -96,19 +116,30 @@ export default function ScannerView({ onSaved }) {
 
     setRecording(false);
     setProcessing(true);
+    setProgressInfo(null);
     setAnalyser(null);
 
     const activeSession = sessionRef.current;
     sessionRef.current = null;
 
     try {
-      const report = await activeSession.stop();
+      const report = await activeSession.stop({
+        useNeural,
+        onProgress: (info) => {
+          setProgressInfo(info);
+          if (info?.stage === 'ready') setNeuralStatus('ready');
+        },
+      });
+      if (report?.metrics?.analysis_engine === 'hybrid_neural') {
+        setNeuralStatus('ready');
+      }
       const timestampLabel = `Gravação ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
       await saveAnalysis(report, timestampLabel);
     } catch (err) {
       setError(err.message || 'Erro ao analisar o áudio gravado.');
     } finally {
       setProcessing(false);
+      setProgressInfo(null);
     }
   }
 
@@ -120,15 +151,26 @@ export default function ScannerView({ onSaved }) {
     setError('');
     setResult(null);
     setProcessing(true);
+    setProgressInfo(null);
 
     try {
-      const report = await analyzeAudioFile(file);
+      const report = await analyzeAudioFile(file, {
+        useNeural,
+        onProgress: (info) => {
+          setProgressInfo(info);
+          if (info?.stage === 'ready') setNeuralStatus('ready');
+        },
+      });
+      if (report?.metrics?.analysis_engine === 'hybrid_neural') {
+        setNeuralStatus('ready');
+      }
       const baseName = file.name.replace(/\.[^/.]+$/, '').slice(0, 60) || 'Áudio do WhatsApp';
       await saveAnalysis(report, baseName);
     } catch (err) {
       setError(err.message || 'Falha ao processar o arquivo de áudio.');
     } finally {
       setProcessing(false);
+      setProgressInfo(null);
     }
   }
 
@@ -193,6 +235,71 @@ export default function ScannerView({ onSaved }) {
         />
       </div>
 
+      {/* Neural Speech Emotion Recognition Control */}
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-cyan-500/20 bg-slate-950/70 px-3.5 py-2.5">
+        <button
+          type="button"
+          disabled={recording || processing}
+          onClick={() => setUseNeural((v) => !v)}
+          className="flex items-center gap-2 min-w-0 text-left disabled:opacity-60"
+        >
+          <Cpu className={`h-4 w-4 shrink-0 ${useNeural ? 'text-cyan-400' : 'text-slate-500'}`} />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+              <span>IA Neural SER (Wav2Vec2)</span>
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  !useNeural
+                    ? 'bg-slate-600'
+                    : neuralStatus === 'ready'
+                      ? 'bg-emerald-400 shadow-[0_0_6px_#10b981]'
+                      : neuralStatus === 'loading'
+                        ? 'bg-amber-400 animate-pulse'
+                        : 'bg-cyan-400'
+                }`}
+              />
+            </div>
+            <div className="text-[10px] text-slate-400 truncate">
+              {!useNeural
+                ? 'Modo rápido (apenas DSP / Meyda)'
+                : neuralStatus === 'ready'
+                  ? 'Modelo em cache local · pronto para inferência'
+                  : neuralStatus === 'loading'
+                    ? (progressInfo?.text || 'Carregando modelo neural...')
+                    : 'Híbrido: emoção neural + estresse acústico'}
+            </div>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {useNeural && neuralStatus !== 'ready' && (
+            <button
+              type="button"
+              disabled={recording || processing || neuralStatus === 'loading'}
+              onClick={handlePreloadNeural}
+              className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[10px] font-medium text-cyan-200 disabled:opacity-50"
+            >
+              {neuralStatus === 'loading' ? '...' : 'Baixar'}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={recording || processing}
+            onClick={() => setUseNeural((v) => !v)}
+            className={`relative h-6 w-10 rounded-full transition-colors ${
+              useNeural ? 'bg-cyan-500/80' : 'bg-slate-700'
+            }`}
+            aria-label="Ativar modelo neural SER"
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                useNeural ? 'left-[18px]' : 'left-0.5'
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
       {error && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200 leading-relaxed">
           <AlertCircle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
@@ -234,17 +341,33 @@ export default function ScannerView({ onSaved }) {
           </div>
 
           {processing ? (
-            <div className="py-8 flex flex-col items-center justify-center text-center gap-3">
+            <div className="py-7 flex flex-col items-center justify-center text-center gap-3">
               <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-cyan-400/40 bg-cyan-500/10">
                 <Loader2 className="h-7 w-7 text-cyan-300 animate-spin" />
               </div>
-              <div>
+              <div className="w-full max-w-xs space-y-2">
                 <p className="font-display text-sm font-semibold text-white">
-                  Processando Assinatura Vocal...
+                  {progressInfo?.text || 'Processando Assinatura Vocal...'}
                 </p>
-                <p className="text-xs text-slate-400 mt-1">
-                  Extraindo micro-tremores, jitter, pausas e espectro (Meyda)
-                </p>
+                {progressInfo?.stage === 'downloading' && typeof progressInfo?.progress === 'number' ? (
+                  <div className="space-y-1">
+                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-200"
+                        style={{ width: `${Math.max(4, progressInfo.progress)}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      Download único — nas próximas análises fica instantâneo no navegador
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    {useNeural
+                      ? 'Extraindo micro-tremores, jitter, pausas + rede neural Wav2Vec2 SER'
+                      : 'Extraindo micro-tremores, jitter, pausas e espectro (Meyda)'}
+                  </p>
+                )}
               </div>
             </div>
           ) : mode === 'record' ? (

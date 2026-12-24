@@ -12,6 +12,7 @@ import {
   Trash2,
   Brain,
   Info,
+  Cpu,
 } from 'lucide-react';
 
 function getVerdictTheme(lieProb) {
@@ -115,6 +116,7 @@ export default function ResultView({ analysis, onBack, onDelete }) {
 
   const metrics = analysis.metrics || {};
   const emotions = Array.isArray(metrics.emotions) ? metrics.emotions : [];
+  const isNeural = metrics.analysis_engine === 'hybrid_neural';
 
   async function handleShare() {
     const text = [
@@ -185,9 +187,21 @@ export default function ResultView({ analysis, onBack, onDelete }) {
         <div className="scanline-overlay absolute inset-0 opacity-30" />
 
         <div className="relative flex flex-col items-center text-center">
-          <span className="text-[11px] font-mono-tabular uppercase tracking-[0.2em] text-slate-500 mb-1">
-            {analysis.source_type === 'upload' ? 'Áudio Importado' : 'Captura ao Vivo'} · {Number(analysis.duration_sec || 0).toFixed(1)}s
-          </span>
+          <div className="flex items-center flex-wrap justify-center gap-1.5 mb-2">
+            <span className="text-[11px] font-mono-tabular uppercase tracking-[0.16em] text-slate-500">
+              {analysis.source_type === 'upload' ? 'Áudio Importado' : 'Captura ao Vivo'} · {Number(analysis.duration_sec || 0).toFixed(1)}s
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-mono-tabular uppercase tracking-wider ${
+                isNeural
+                  ? 'border-cyan-400/35 bg-cyan-500/12 text-cyan-200'
+                  : 'border-slate-700 bg-slate-900/80 text-slate-400'
+              }`}
+            >
+              <Cpu className="h-2.5 w-2.5" />
+              {isNeural ? 'Neural SER + Meyda' : 'DSP Meyda'}
+            </span>
+          </div>
           <h2 className="font-display text-lg font-semibold text-white truncate max-w-full mb-4">
             {analysis.title}
           </h2>
