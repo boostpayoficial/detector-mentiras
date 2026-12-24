@@ -341,7 +341,7 @@ export default function ResultView({ analysis, onBack, onDelete }) {
         </div>
       )}
 
-      {/* Forensic Telemetry Grid */}
+      {/* Forensic Telemetry Grid (eGeMAPS-inspired descriptors) */}
       <div className="grid grid-cols-2 gap-3">
         <div className="panel-forensic rounded-2xl p-3.5">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mb-1">
@@ -350,6 +350,9 @@ export default function ResultView({ analysis, onBack, onDelete }) {
           </div>
           <div className="font-mono-tabular text-xl font-bold text-white">
             {metrics.micro_tremor ?? 0}<span className="text-xs text-slate-500 ml-0.5">/100</span>
+          </div>
+          <div className="text-[10px] text-slate-500 mt-0.5">
+            Shimmer: {metrics.shimmer_pct ?? '—'}%
           </div>
         </div>
 
@@ -360,6 +363,9 @@ export default function ResultView({ analysis, onBack, onDelete }) {
           </div>
           <div className="font-mono-tabular text-xl font-bold text-white">
             {metrics.jitter_pct ?? 0}<span className="text-xs text-slate-500 ml-0.5">%</span>
+          </div>
+          <div className="text-[10px] text-slate-500 mt-0.5">
+            HNR: {metrics.hnr_db ?? '—'} dB
           </div>
         </div>
 
@@ -385,7 +391,9 @@ export default function ResultView({ analysis, onBack, onDelete }) {
             {metrics.pitch_mean_hz ?? 0}<span className="text-xs text-slate-500 ml-0.5">Hz</span>
           </div>
           <div className="text-[10px] text-slate-500 mt-0.5">
-            Variação ±{metrics.pitch_std_hz ?? 0} Hz
+            {metrics.pitch_std_semitones !== undefined
+              ? `±${metrics.pitch_std_semitones} semitons`
+              : `Variação ±${metrics.pitch_std_hz ?? 0} Hz`}
           </div>
         </div>
       </div>

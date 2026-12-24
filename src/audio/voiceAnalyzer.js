@@ -24,21 +24,21 @@ function stdDev(arr, avg = null) {
 }
 
 /**
- * Lightweight normalized autocorrelation pitch estimator (F0 in Hz).
+ * Lightweight normalized autocorrelation pitch & HNR estimator (F0 in Hz, peak correlation).
  * Focuses on human vocal fundamental frequency range (75 Hz – 420 Hz).
  */
-export function estimatePitchHz(buffer, sampleRate) {
+export function estimatePitchAndHnr(buffer, sampleRate) {
   const size = buffer.length;
   let rms = 0;
   for (let i = 0; i < size; i++) {
     rms += buffer[i] * buffer[i];
   }
   rms = Math.sqrt(rms / size);
-  if (rms < 0.012) return 0;
+  if (rms < 0.012) return { pitch: 0, hnrDb: null };
 
   const minLag = Math.floor(sampleRate / 420);
   const maxLag = Math.min(Math.floor(sampleRate / 75), Math.floor(size / 2));
-  if (maxLag <= minLag) return 0;
+  if (maxLag <= minLag) return { pitch: 0, hnrDb: null };
 
   let bestLag = 0;
   let bestCorr = 0;
@@ -63,8 +63,17 @@ export function estimatePitchHz(buffer, sampleRate) {
     }
   }
 
-  if (bestCorr < 0.42 || bestLag === 0) return 0;
-  return sampleRate / bestLag;
+  if (bestCorr < 0.42 || bestLag === 0) return { pitch: 0, hnrDb: null };
+
+  // Classic autocorrelation HNR formula (eGeMAPS-inspired): 10 * log10(r / (1 - r))
+  const r = clamp(bestCorr, 0.05, 0.99);
+  const hnrDb = 10 * Math.log10(r / (1 - r));
+
+  return { pitch: sampleRate / bestLag, hnrDb };
+}
+
+export function estimatePitchHz(buffer, sampleRate) {
+  return estimatePitchAndHnr(buffer, sampleRate).pitch;
 }
 
 /**
@@ -109,6 +118,7 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
   const flatnessValues = [];
   const mfccFrames = [];
   const pitchFrames = [];
+  const hnrFrames = [];
   const energyDiffs = [];
   const frameTimes = [];
 
@@ -135,7 +145,7 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
     const flatness = Number.isFinite(features?.spectralFlatness) ? features.spectralFlatness : 0;
     const mfcc = Array.isArray(features?.mfcc) ? features.mfcc : [];
 
-    const pitch = rms > 0.015 ? estimatePitchHz(frameBuf, sampleRate) : 0;
+    const { pitch, hnrDb } = rms > 0.015 ? estimatePitchAndHnr(frameBuf, sampleRate) : { pitch: 0, hnrDb: null };
 
     rmsValues.push(rms);
     zcrValues.push(zcr);
@@ -143,6 +153,7 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
     flatnessValues.push(flatness);
     if (mfcc.length) mfccFrames.push(mfcc);
     pitchFrames.push(pitch);
+    if (hnrDb !== null && Number.isFinite(hnrDb)) hnrFrames.push(hnrDb);
     energyDiffs.push(Math.abs(rms - prevRms));
     frameTimes.push((start + frameSize / 2) / sampleRate);
     prevRms = rms;
@@ -198,12 +209,20 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
     throw new Error('Voz muito baixa ou apenas silêncio detectado. Fale mais perto do microfone.');
   }
 
-  // Pitch statistics & Jitter (cycle-to-cycle relative frequency variation)
+  // Pitch statistics & eGeMAPS-standard Semitone variation (normalizes male vs female F0)
   const pitchMean = activePitches.length ? mean(activePitches) : 0;
   const pitchStd = activePitches.length > 1 ? stdDev(activePitches, pitchMean) : 0;
   const pitchRange = activePitches.length
     ? Math.max(...activePitches) - Math.min(...activePitches)
     : 0;
+
+  const semitoneValues = pitchMean > 0
+    ? activePitches.map((p) => 12 * Math.log2(p / pitchMean))
+    : [];
+  const pitchStdSemitones = semitoneValues.length > 1 ? stdDev(semitoneValues, 0) : 0;
+
+  // Mean HNR (Harmonics-to-Noise Ratio in dB) — higher = clearer/calmer vocal folds
+  const hnrMeanDb = hnrFrames.length ? mean(hnrFrames) : 9;
 
   const jitterSteps = [];
   for (let i = 1; i < pitchFrames.length; i++) {
@@ -215,7 +234,7 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
   }
   const jitterPct = clamp((jitterSteps.length ? mean(jitterSteps) : 0.015) * 100, 0.2, 22);
 
-  // Micro-tremor estimation: high-frequency oscillation of voiced RMS envelope & pitch
+  // Shimmer (%) — local amplitude perturbation across consecutive voiced frames (eGeMAPS)
   const envDiffs = [];
   for (let i = 1; i < activeRms.length; i++) {
     envDiffs.push(Math.abs(activeRms[i] - activeRms[i - 1]));
@@ -224,6 +243,7 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
   const rmsStd = stdDev(activeRms, rmsMean);
   const rmsCV = rmsMean > 0 ? rmsStd / rmsMean : 0;
   const shimmerLike = rmsMean > 0 ? mean(envDiffs) / rmsMean : 0;
+  const shimmerPct = clamp(shimmerLike * 100, 0.5, 45);
 
   // Detect 4–12 Hz sign changes (rapid vocal tremor bursts)
   let zeroCrossingsEnv = 0;
@@ -280,11 +300,14 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
   const activeSeconds = Math.max(0.5, voicedCount * frameDuration);
   const speechRate = clamp(peaks / activeSeconds, 0.5, 12);
 
-  // --- Lightweight Acoustic Stress & Deception Risk Scoring Model ---
+  // --- eGeMAPS-inspired Acoustic Stress Scoring Model ---
   const jitterNorm = clamp((jitterPct - 1.1) / 7.5, 0, 1);
   const tremorNorm = clamp((microTremorScore - 22) / 62, 0, 1);
   const pauseNorm = clamp((pauseRatioPct - 10) / 42, 0, 1);
-  const pitchVarNorm = clamp((pitchStd - 16) / 65, 0, 1);
+  // Semitone std dev normalizes pitch variation fairly between male and female voices
+  const pitchVarNorm = clamp((pitchStdSemitones - 1.8) / 5.2, 0, 1);
+  const shimmerNorm = clamp((shimmerPct - 6) / 24, 0, 1);
+  const hnrStressNorm = clamp((10.5 - hnrMeanDb) / 8.5, 0, 1);
   const energyVarNorm = clamp((rmsCV - 0.35) / 0.85, 0, 1);
   const spectralTensionNorm = clamp(
     centroidRatio * 1.9 + (centroidStd / Math.max(1, centroidMean)) * 0.5 + clamp(mfccVolatility / 18, 0, 1) * 0.45 - 0.25,
@@ -293,15 +316,17 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
   );
   const hesitationDensity = clamp(pauseBursts / Math.max(2, durationSec / 3.2), 0, 1);
 
-  // Weighted composite vocal tension score (0-100)
+  // Weighted composite vocal tension score (0-100) using eGeMAPS descriptors
   const rawTension =
-    tremorNorm * 27 +
-    jitterNorm * 23 +
-    pitchVarNorm * 16 +
-    pauseNorm * 12 +
-    hesitationDensity * 8 +
-    energyVarNorm * 8 +
-    spectralTensionNorm * 6;
+    tremorNorm * 20 +
+    jitterNorm * 19 +
+    pitchVarNorm * 15 +
+    shimmerNorm * 11 +
+    hnrStressNorm * 9 +
+    pauseNorm * 10 +
+    hesitationDensity * 6 +
+    energyVarNorm * 5 +
+    spectralTensionNorm * 5;
 
   // Map smoothly across realistic dynamic range (avoid clustering at 0 or 100)
   const tensionScore = Math.round(clamp(16 + rawTension * 0.82, 8, 96));
@@ -431,13 +456,17 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
     emotion: dominantEmotion,
     metrics: {
       analysis_engine: 'dsp_only',
+      standard: 'eGeMAPS-inspired',
       jitter_pct: Number(jitterPct.toFixed(2)),
+      shimmer_pct: Number(shimmerPct.toFixed(1)),
+      hnr_db: Number(hnrMeanDb.toFixed(1)),
       micro_tremor: Math.round(microTremorScore),
       pause_ratio_pct: Math.round(pauseRatioPct),
       pause_bursts: pauseBursts,
       pitch_mean_hz: Math.round(pitchMean),
       pitch_range_hz: Math.round(pitchRange),
       pitch_std_hz: Math.round(pitchStd),
+      pitch_std_semitones: Number(pitchStdSemitones.toFixed(2)),
       energy_variance: Number(rmsCV.toFixed(2)),
       spectral_brightness: Number(centroidRatio.toFixed(2)),
       spectral_flatness: Number(flatnessMean.toFixed(3)),
