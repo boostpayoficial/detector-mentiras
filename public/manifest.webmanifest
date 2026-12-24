@@ -1,0 +1,20 @@
+{
+  "name": "VoxTruth — Detector de Mentira pela Voz",
+  "short_name": "VoxTruth",
+  "description": "Análise forense de estresse vocal, micro-tremores, jitter e probabilidade de verdade ou mentira.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06090e",
+  "theme_color": "#070b10",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/logo.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any maskable"
+    }
+  ]
+}
