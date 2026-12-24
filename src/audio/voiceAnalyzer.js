@@ -457,22 +457,28 @@ async function fuseWithNeuralEmotion(dspReport, samples, sampleRate, options = {
   const { onProgress = null } = options;
 
   const neural = await classifyEmotionFromPcm(samples, sampleRate, onProgress);
-  const { ang = 0, sad = 0, neu = 0, hap = 0 } = neural.rawScores || {};
+  const { angry = 0, disgust = 0, fear = 0, sad = 0, neutral = 0, happy = 0 } = neural.rawScores || {};
 
-  // Neural emotional stress signal (0–100): high anger/tension or sadness/insecurity raises stress
-  const neuralStress = clamp(ang * 0.95 + sad * 0.58 + (100 - neu - hap) * 0.12, 6, 98);
+  // Calibrated 6-emotion neural stress signal (0–100):
+  // Low SAD weight prevents calm/tired/compressed PT-BR speech from spiking lie probability.
+  const neuralStress = clamp(
+    angry * 0.95 + disgust * 0.72 + fear * 0.34 + sad * 0.08,
+    4,
+    96,
+  );
 
-  // Hybrid fusion: 55% acoustic DSP/Meyda stress + 45% neural SER emotional stress
+  // Hybrid fusion: 58% acoustic DSP/Meyda biomarkers + 42% calibrated neural emotional stress
   const fusedTension = Math.round(
-    clamp(dspReport.tension_score * 0.55 + neuralStress * 0.45, 8, 96),
+    clamp(dspReport.tension_score * 0.58 + neuralStress * 0.42, 8, 96),
   );
 
   const fusedLieProb = Math.round(
     clamp(
-      dspReport.lie_probability * 0.52 +
-        neuralStress * 0.44 +
-        (ang >= 45 ? 5 : 0) -
-        (neu >= 60 ? 5 : 0),
+      dspReport.lie_probability * 0.55 +
+        neuralStress * 0.41 +
+        (angry >= 35 ? 6 : 0) +
+        (disgust >= 35 ? 4 : 0) -
+        ((neutral + happy) >= 45 ? 6 : 0),
       6,
       94,
     ),

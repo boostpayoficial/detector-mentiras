@@ -4,13 +4,15 @@ import { pipeline, env } from '@huggingface/transformers';
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
-export const SER_MODEL_ID = 'onnx-community/wav2vec2-base-superb-er-ONNX';
+export const SER_MODEL_ID = 'onnx-community/wav2vec2-base-Speech_Emotion_Recognition-ONNX';
 
 const LABEL_MAP = {
-  neu: { label: 'Neutro', short: 'Neutro' },
-  hap: { label: 'Feliz / Positivo', short: 'Positivo' },
-  ang: { label: 'Raiva / Tenso', short: 'Tenso' },
-  sad: { label: 'Triste / Inseguro', short: 'Inseguro' },
+  neutral: { label: 'Neutro / Calmo', short: 'Neutro' },
+  happy: { label: 'Feliz / Positivo', short: 'Positivo' },
+  angry: { label: 'Raiva / Tenso', short: 'Tenso' },
+  disgust: { label: 'Desconforto / Defensivo', short: 'Defensivo' },
+  fear: { label: 'Ansioso / Receio', short: 'Ansioso' },
+  sad: { label: 'Abatido / Triste', short: 'Triste' },
 };
 
 const TARGET_SAMPLE_RATE = 16000;
@@ -26,7 +28,7 @@ export function isEmotionModelLoaded() {
 }
 
 /**
- * Lazily initializes the quantized Wav2Vec2 SUPERB Speech Emotion Recognition pipeline.
+ * Lazily initializes the quantized 6-emotion Wav2Vec2 Speech Emotion Recognition pipeline.
  * Runs 100% locally in the browser via ONNX Runtime Web.
  */
 export async function loadEmotionModel(onProgress) {
@@ -49,7 +51,7 @@ export async function loadEmotionModel(onProgress) {
           stage: 'downloading',
           progress: 5,
           file: info.file || '',
-          text: 'Preparando rede neural de emoção...',
+          text: 'Preparando rede neural de emoção (6 classes)...',
         });
       } else if (info?.status === 'ready') {
         onProgress({
@@ -62,25 +64,25 @@ export async function loadEmotionModel(onProgress) {
 
     try {
       const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
-        dtype: 'q4',
+        dtype: 'q8',
         progress_callback: progressCallback,
       });
       loadedReady = true;
       return pipe;
     } catch (err) {
-      console.warn('[SER] Falha com dtype q4, tentando fp16:', err?.message);
+      console.warn('[SER] Falha com dtype q8, tentando q4:', err?.message);
       try {
         const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
-          dtype: 'fp16',
+          dtype: 'q4',
           progress_callback: progressCallback,
         });
         loadedReady = true;
         return pipe;
       } catch (err2) {
-        console.warn('[SER] Falha com dtype fp16, tentando fp32:', err2?.message);
+        console.warn('[SER] Falha com dtype q4, tentando fp16:', err2?.message);
         try {
           const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
-            dtype: 'fp32',
+            dtype: 'fp16',
             progress_callback: progressCallback,
           });
           loadedReady = true;
@@ -97,9 +99,6 @@ export async function loadEmotionModel(onProgress) {
   return classifierPromise;
 }
 
-/**
- * Fallback linear interpolation resampler if OfflineAudioContext is unavailable.
- */
 function linearResample16k(samples, sourceSampleRate) {
   const ratio = sourceSampleRate / TARGET_SAMPLE_RATE;
   const outputLength = Math.max(1, Math.floor(samples.length / ratio));
@@ -115,10 +114,6 @@ function linearResample16k(samples, sourceSampleRate) {
   return output;
 }
 
-/**
- * High-quality resampling to 16 kHz mono with a gentle 80 Hz high-pass filter
- * to eliminate rumble/wind noise that causes false vocal-stress readings.
- */
 export async function resampleAndFilterTo16k(samples, sourceSampleRate) {
   const maxInputSamples = Math.min(samples.length, Math.floor(sourceSampleRate * MAX_ANALYSIS_SEC));
   const sliced = samples.length > maxInputSamples
@@ -140,7 +135,7 @@ export async function resampleAndFilterTo16k(samples, sourceSampleRate) {
     const source = offlineCtx.createBufferSource();
     source.buffer = buffer;
 
-    // Gentle high-pass filter removes <80 Hz rumble/handling noise
+    // Gentle high-pass filter removes <80 Hz rumble/wind noise
     const hpFilter = offlineCtx.createBiquadFilter();
     hpFilter.type = 'highpass';
     hpFilter.frequency.value = 80;
@@ -158,11 +153,8 @@ export async function resampleAndFilterTo16k(samples, sourceSampleRate) {
   }
 }
 
-/**
- * Trims leading and trailing silence and returns the trimmed PCM plus start offset in seconds.
- */
 function trimSilence(samples, sampleRate) {
-  const blockSize = Math.floor(sampleRate * 0.05); // 50ms blocks
+  const blockSize = Math.floor(sampleRate * 0.05);
   if (samples.length < blockSize * 4) {
     return { audio: samples, offsetSec: 0 };
   }
@@ -189,7 +181,6 @@ function trimSilence(samples, sampleRate) {
     lastActive--;
   }
 
-  // Keep a tiny 100ms breathing margin around speech
   const padBlocks = 2;
   const startIdx = Math.max(0, (firstActive - padBlocks) * blockSize);
   const endIdx = Math.min(samples.length, (lastActive + 1 + padBlocks) * blockSize);
@@ -200,10 +191,6 @@ function trimSilence(samples, sampleRate) {
   };
 }
 
-/**
- * Normalizes audio amplitude (RMS + peak cap) so quiet WhatsApp voice notes
- * match the dynamic range expected by Wav2Vec2 without clipping.
- */
 function normalizeAudio(samples) {
   let sumSq = 0;
   let peak = 0;
@@ -219,7 +206,6 @@ function normalizeAudio(samples) {
   const rms = Math.sqrt(sumSq / samples.length);
   const targetRms = 0.085;
   let gain = rms > 0.001 ? targetRms / rms : 1;
-  // Cap gain to prevent boosting background hiss excessively or clipping
   gain = Math.min(gain, 0.92 / peak, 12);
 
   const out = new Float32Array(samples.length);
@@ -229,10 +215,13 @@ function normalizeAudio(samples) {
   return out;
 }
 
-/**
- * Splits preprocessed 16 kHz audio into overlapping ~6s windows so long
- * WhatsApp voice notes are analyzed end-to-end instead of truncated at 15s.
- */
+function computeRms(arr) {
+  if (!arr.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < arr.length; i++) sum += arr[i] * arr[i];
+  return Math.sqrt(sum / arr.length);
+}
+
 function buildSlidingWindows(audio16k, offsetSec = 0) {
   const windowSamples = WINDOW_SEC * TARGET_SAMPLE_RATE;
   const hopSamples = HOP_SEC * TARGET_SAMPLE_RATE;
@@ -250,7 +239,6 @@ function buildSlidingWindows(audio16k, offsetSec = 0) {
   for (let start = 0; start < audio16k.length; start += hopSamples) {
     const end = Math.min(audio16k.length, start + windowSamples);
     const slice = audio16k.subarray(start, end);
-    // Skip tiny tail fragments under 1.2s
     if (slice.length < TARGET_SAMPLE_RATE * 1.2 && windows.length > 0) break;
 
     windows.push({
@@ -266,17 +254,25 @@ function buildSlidingWindows(audio16k, offsetSec = 0) {
   return windows;
 }
 
-function computeRms(arr) {
-  if (!arr.length) return 0;
-  let sum = 0;
-  for (let i = 0; i < arr.length; i++) sum += arr[i] * arr[i];
-  return Math.sqrt(sum / arr.length);
+/**
+ * Calibrated emotional stress score (0–100) from the 6 classes.
+ * Intentionally lowers the weight of SAD so calm/tired/compressed PT-BR speech
+ * does not falsely spike deception/stress percentages.
+ */
+function computeEmotionalStress(scores) {
+  const angry = scores.angry || 0;
+  const disgust = scores.disgust || 0;
+  const fear = scores.fear || 0;
+  const sad = scores.sad || 0;
+  return Math.max(
+    4,
+    Math.min(
+      96,
+      angry * 0.95 + disgust * 0.72 + fear * 0.34 + sad * 0.08,
+    ),
+  );
 }
 
-/**
- * Runs preprocessed, sliding-window Speech Emotion Recognition inference.
- * Returns aggregated probabilities + per-window emotional timeline.
- */
 export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
   const classifier = await loadEmotionModel(onProgress);
 
@@ -288,16 +284,12 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
     });
   }
 
-  // 1. High-quality resample + 80 Hz high-pass filter
   const filtered16k = await resampleAndFilterTo16k(samples, sampleRate);
-  // 2. Trim leading/trailing silence
   const { audio: trimmed, offsetSec } = trimSilence(filtered16k, TARGET_SAMPLE_RATE);
-  // 3. Soft RMS/peak normalization
   const normalized = normalizeAudio(trimmed);
-  // 4. Sliding windows over the entire utterance (up to 60s)
   const windows = buildSlidingWindows(normalized, offsetSec);
 
-  const weightedSums = { neu: 0, hap: 0, ang: 0, sad: 0 };
+  const weightedSums = { neutral: 0, happy: 0, angry: 0, disgust: 0, fear: 0, sad: 0 };
   let totalWeight = 0;
   const windowReports = [];
 
@@ -309,15 +301,15 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
         progress: Math.round(((i + 0.5) / windows.length) * 100),
         text: windows.length > 1
           ? `Analisando trecho ${i + 1} de ${windows.length} (${win.startSec.toFixed(0)}s–${win.endSec.toFixed(0)}s)...`
-          : 'Executando rede neural Wav2Vec2 SER...',
+          : 'Executando rede neural Wav2Vec2 (6 emoções)...',
       });
     }
 
-    const rawResults = await classifier(win.samples, { topk: 4 });
+    const rawResults = await classifier(win.samples, { topk: 6 });
     if (!Array.isArray(rawResults) || rawResults.length === 0) continue;
 
-    const scores = { neu: 0, hap: 0, ang: 0, sad: 0 };
-    let winTopKey = 'neu';
+    const scores = { neutral: 0, happy: 0, angry: 0, disgust: 0, fear: 0, sad: 0 };
+    let winTopKey = 'neutral';
     let winTopVal = -1;
 
     for (const item of rawResults) {
@@ -332,7 +324,6 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
       }
     }
 
-    // Weight each window by vocal energy & duration so active speech counts more than quiet pauses
     const durationWeight = Math.max(0.5, win.endSec - win.startSec);
     const weight = durationWeight * Math.max(0.05, win.rms);
     totalWeight += weight;
@@ -341,9 +332,8 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
       weightedSums[k] += scores[k] * weight;
     }
 
-    const winStress = Math.round(
-      Math.max(0, Math.min(100, (scores.ang * 95 + scores.sad * 58 + (1 - scores.neu - scores.hap) * 12))),
-    );
+    const winPctScores = {};
+    for (const k of Object.keys(scores)) winPctScores[k] = scores[k] * 100;
 
     windowReports.push({
       startSec: win.startSec,
@@ -352,7 +342,7 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
       dominantKey: winTopKey,
       dominantLabel: LABEL_MAP[winTopKey]?.label || winTopKey,
       confidence: Math.round(winTopVal * 100),
-      stress: winStress,
+      stress: Math.round(computeEmotionalStress(winPctScores)),
     });
   }
 
@@ -360,7 +350,6 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
     throw new Error('O modelo neural não conseguiu classificar nenhum trecho do áudio.');
   }
 
-  // Convert weighted sums to exact integer percentages
   const rawScores = {};
   const emotions = Object.keys(weightedSums)
     .map((key) => {
@@ -374,14 +363,15 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
     })
     .sort((a, b) => b.score - a.score);
 
-  const dominant = emotions[0] || { key: 'neu', label: 'Neutro', score: 0 };
+  const dominant = emotions[0] || { key: 'neutral', label: 'Neutro / Calmo', score: 0 };
 
   return {
     model: SER_MODEL_ID,
     dominantKey: dominant.key,
     dominantLabel: dominant.label,
     confidence: dominant.score,
-    emotions,
+    emotions: emotions.slice(0, 4), // Top 4 crisp emotions for mobile cards
+    allEmotions: emotions,
     rawScores,
     windows: windowReports,
   };
