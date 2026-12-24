@@ -8,6 +8,7 @@ import ScannerView from './components/ScannerView.jsx';
 import HistoryView from './components/HistoryView.jsx';
 import ProfileView from './components/ProfileView.jsx';
 import AdminView from './components/AdminView.jsx';
+import InstallPwaBanner from './components/InstallPwaBanner.jsx';
 
 export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
@@ -16,6 +17,15 @@ export default function App() {
   const [analyses, setAnalyses] = useState([]);
   const [loadingAnalyses, setLoadingAnalyses] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
+  const [installDismissed, setInstallDismissed] = useState(false);
+
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.navigator?.standalone === true);
+  const isIos =
+    typeof navigator !== 'undefined' &&
+    /iPad|iPhone|iPod/.test(navigator.userAgent);
 
   // Capture PWA beforeinstallprompt for native install UX
   useEffect(() => {
@@ -79,6 +89,7 @@ export default function App() {
     setUser(null);
     setAnalyses([]);
     setActiveTab('scanner');
+    setInstallDismissed(false);
   }
 
   async function handleInstallPwa() {
@@ -165,6 +176,15 @@ export default function App() {
 
       {/* Main scrollable content */}
       <main className="flex-1 w-full max-w-lg mx-auto px-4 pt-4 pb-24">
+        {!isStandalone && !installDismissed && (installPrompt || isIos) && (
+          <InstallPwaBanner
+            installPrompt={installPrompt}
+            isIos={isIos}
+            onInstall={handleInstallPwa}
+            onDismiss={() => setInstallDismissed(true)}
+          />
+        )}
+
         {safeTab === 'scanner' && (
           <ScannerView onSaved={handleAnalysisSaved} />
         )}
