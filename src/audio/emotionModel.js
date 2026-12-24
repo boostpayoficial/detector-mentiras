@@ -60,24 +60,35 @@ export async function loadEmotionModel(onProgress) {
 
     try {
       const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
-        dtype: 'q8',
+        dtype: 'q4',
         progress_callback: progressCallback,
       });
       loadedReady = true;
       return pipe;
     } catch (err) {
-      // Fallback to default dtype if q8 isn't supported in this runtime/model variant
-      console.warn('[SER] Falha com dtype q8, tentando formato padrão:', err?.message);
+      // Fallback to fp16 if q4 isn't supported in this runtime
+      console.warn('[SER] Falha com dtype q4, tentando fp16:', err?.message);
       try {
         const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
+          dtype: 'fp16',
           progress_callback: progressCallback,
         });
         loadedReady = true;
         return pipe;
       } catch (err2) {
-        classifierPromise = null;
-        loadedReady = false;
-        throw err2;
+        console.warn('[SER] Falha com dtype fp16, tentando fp32:', err2?.message);
+        try {
+          const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
+            dtype: 'fp32',
+            progress_callback: progressCallback,
+          });
+          loadedReady = true;
+          return pipe;
+        } catch (err3) {
+          classifierPromise = null;
+          loadedReady = false;
+          throw err3;
+        }
       }
     }
   })();
