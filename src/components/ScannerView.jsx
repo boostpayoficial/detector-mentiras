@@ -233,7 +233,7 @@ export default function ScannerView({ onSaved }) {
                   : 'Ative a Inteligência Neural'}
               </h2>
               <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
-                Baixe o modelo <strong className="text-cyan-200">Wav2Vec2 SER 6 emoções (~91 MB)</strong> uma única vez para liberar a gravação e análise de áudios. Ele fica salvo no aparelho.
+                Baixe o modelo <strong className="text-cyan-200">Wav2Vec2 SER 7 emoções (~180 MB)</strong> uma única vez para liberar a gravação e análise de áudios. Ele fica salvo no aparelho.
               </p>
             </div>
           </div>

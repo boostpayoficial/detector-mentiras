@@ -1,26 +1,31 @@
-import { pipeline, env } from '@huggingface/transformers';
+import {
+  AutoModelForAudioClassification,
+  AutoFeatureExtractor,
+  env,
+} from '@huggingface/transformers';
 
 // Configure Transformers.js for safe browser-only WASM/ONNX execution
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
-export const SER_MODEL_ID = 'onnx-community/wav2vec2-base-Speech_Emotion_Recognition-ONNX';
+export const SER_MODEL_ID = 'onnx-community/wav2vec2-emotion-recognition-ONNX';
 
 const LABEL_MAP = {
-  neutral: { label: 'Neutro / Calmo', short: 'Neutro' },
+  calm: { label: 'Calmo / Neutro', short: 'Calmo' },
   happy: { label: 'Feliz / Positivo', short: 'Positivo' },
+  surprised: { label: 'Surpreso', short: 'Surpreso' },
   angry: { label: 'Raiva / Tenso', short: 'Tenso' },
-  disgust: { label: 'Desconforto / Defensivo', short: 'Defensivo' },
-  fear: { label: 'Ansioso / Receio', short: 'Ansioso' },
-  sad: { label: 'Abatido / Triste', short: 'Triste' },
+  disgust: { label: 'Desconforto / Chateado', short: 'Chateado' },
+  fearful: { label: 'Ansioso / Receio', short: 'Ansioso' },
+  sad: { label: 'Abatido / Cansado', short: 'Cansado' },
 };
 
 const TARGET_SAMPLE_RATE = 16000;
-const MAX_ANALYSIS_SEC = 60; // Cap total processed span for mobile safety
-const WINDOW_SEC = 6;        // Optimal utterance window for Wav2Vec2 SER
-const HOP_SEC = 4;           // 2-second overlap for smooth emotional tracking
+const MAX_ANALYSIS_SEC = 60;
+const WINDOW_SEC = 6;
+const HOP_SEC = 4;
 
-let classifierPromise = null;
+let bundlePromise = null;
 let loadedReady = false;
 
 export function isEmotionModelLoaded() {
@@ -28,8 +33,7 @@ export function isEmotionModelLoaded() {
 }
 
 /**
- * Checks whether the quantized ONNX model weights are already stored
- * in the browser's Cache API (Transformers.js browser cache).
+ * Checks whether the ONNX model weights are already stored in the browser Cache API.
  */
 export async function isEmotionModelCached() {
   if (loadedReady) return true;
@@ -42,7 +46,7 @@ export async function isEmotionModelCached() {
       const keys = await cache.keys();
       const hasModel = keys.some(
         (req) =>
-          req.url.includes('wav2vec2-base-Speech_Emotion_Recognition-ONNX') &&
+          req.url.includes('wav2vec2-emotion-recognition-ONNX') &&
           req.url.includes('.onnx'),
       );
       if (hasModel) return true;
@@ -54,15 +58,15 @@ export async function isEmotionModelCached() {
 }
 
 /**
- * Lazily initializes the quantized 6-emotion Wav2Vec2 Speech Emotion Recognition pipeline.
- * Runs 100% locally in the browser via ONNX Runtime Web.
+ * Lazily initializes the 7-emotion Wav2Vec2 SER model using AutoFeatureExtractor +
+ * AutoModelForAudioClassification (no tokenizer.json needed).
  */
 export async function loadEmotionModel(onProgress) {
-  if (classifierPromise) {
-    return classifierPromise;
+  if (bundlePromise) {
+    return bundlePromise;
   }
 
-  classifierPromise = (async () => {
+  bundlePromise = (async () => {
     const progressCallback = (info) => {
       if (!onProgress) return;
       if (info?.status === 'progress' && typeof info.progress === 'number') {
@@ -77,7 +81,7 @@ export async function loadEmotionModel(onProgress) {
           stage: 'downloading',
           progress: 5,
           file: info.file || '',
-          text: 'Preparando rede neural de emoção (6 classes)...',
+          text: 'Preparando rede neural de emoção (7 classes)...',
         });
       } else if (info?.status === 'ready') {
         onProgress({
@@ -88,41 +92,39 @@ export async function loadEmotionModel(onProgress) {
       }
     };
 
-    try {
-      const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
-        dtype: 'q8',
-        progress_callback: progressCallback,
-      });
-      loadedReady = true;
-      return pipe;
-    } catch (err) {
-      console.warn('[SER] Falha com dtype q8, tentando q4:', err?.message);
+    const extractor = await AutoFeatureExtractor.from_pretrained(SER_MODEL_ID, {
+      progress_callback: progressCallback,
+    });
+
+    const dtypes = ['fp16', 'q4', 'fp32'];
+    let lastError = null;
+    for (const dtype of dtypes) {
       try {
-        const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
-          dtype: 'q4',
+        const model = await AutoModelForAudioClassification.from_pretrained(SER_MODEL_ID, {
+          dtype,
           progress_callback: progressCallback,
         });
         loadedReady = true;
-        return pipe;
-      } catch (err2) {
-        console.warn('[SER] Falha com dtype q4, tentando fp16:', err2?.message);
-        try {
-          const pipe = await pipeline('audio-classification', SER_MODEL_ID, {
-            dtype: 'fp16',
-            progress_callback: progressCallback,
-          });
-          loadedReady = true;
-          return pipe;
-        } catch (err3) {
-          classifierPromise = null;
-          loadedReady = false;
-          throw err3;
-        }
+        return { extractor, model, id2label: model.config?.id2label || {} };
+      } catch (err) {
+        lastError = err;
+        console.warn(`[SER] Falha com dtype ${dtype}:`, err?.message);
       }
     }
+
+    bundlePromise = null;
+    loadedReady = false;
+    throw lastError || new Error('Não foi possível carregar o modelo neural SER.');
   })();
 
-  return classifierPromise;
+  return bundlePromise;
+}
+
+function softmax(arr) {
+  const max = Math.max(...arr);
+  const exps = arr.map((x) => Math.exp(x - max));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  return exps.map((e) => e / sum);
 }
 
 function linearResample16k(samples, sourceSampleRate) {
@@ -161,7 +163,6 @@ export async function resampleAndFilterTo16k(samples, sourceSampleRate) {
     const source = offlineCtx.createBufferSource();
     source.buffer = buffer;
 
-    // Gentle high-pass filter removes <80 Hz rumble/wind noise
     const hpFilter = offlineCtx.createBiquadFilter();
     hpFilter.type = 'highpass';
     hpFilter.frequency.value = 80;
@@ -281,26 +282,27 @@ function buildSlidingWindows(audio16k, offsetSec = 0) {
 }
 
 /**
- * Calibrated emotional stress score (0–100) from the 6 classes.
- * Intentionally lowers the weight of SAD so calm/tired/compressed PT-BR speech
- * does not falsely spike deception/stress percentages.
+ * Calibrated emotional stress score (0–100) from the 7 classes.
+ * Moderates DISGUST and keeps SAD very low so casual/tired PT-BR speech
+ * does not falsely spike deception probability.
  */
 function computeEmotionalStress(scores) {
   const angry = scores.angry || 0;
   const disgust = scores.disgust || 0;
-  const fear = scores.fear || 0;
+  const fearful = scores.fearful || 0;
+  const surprised = scores.surprised || 0;
   const sad = scores.sad || 0;
   return Math.max(
     4,
     Math.min(
       96,
-      angry * 0.95 + disgust * 0.72 + fear * 0.34 + sad * 0.08,
+      angry * 0.95 + disgust * 0.38 + fearful * 0.36 + surprised * 0.18 + sad * 0.08,
     ),
   );
 }
 
 export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
-  const classifier = await loadEmotionModel(onProgress);
+  const { extractor, model, id2label } = await loadEmotionModel(onProgress);
 
   if (onProgress) {
     onProgress({
@@ -315,7 +317,15 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
   const normalized = normalizeAudio(trimmed);
   const windows = buildSlidingWindows(normalized, offsetSec);
 
-  const weightedSums = { neutral: 0, happy: 0, angry: 0, disgust: 0, fear: 0, sad: 0 };
+  const weightedSums = {
+    angry: 0,
+    calm: 0,
+    disgust: 0,
+    fearful: 0,
+    happy: 0,
+    sad: 0,
+    surprised: 0,
+  };
   let totalWeight = 0;
   const windowReports = [];
 
@@ -327,20 +337,29 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
         progress: Math.round(((i + 0.5) / windows.length) * 100),
         text: windows.length > 1
           ? `Analisando trecho ${i + 1} de ${windows.length} (${win.startSec.toFixed(0)}s–${win.endSec.toFixed(0)}s)...`
-          : 'Executando rede neural Wav2Vec2 (6 emoções)...',
+          : 'Executando rede neural Wav2Vec2 (7 emoções)...',
       });
     }
 
-    const rawResults = await classifier(win.samples, { topk: 6 });
-    if (!Array.isArray(rawResults) || rawResults.length === 0) continue;
+    const inputs = await extractor(win.samples, { sampling_rate: TARGET_SAMPLE_RATE });
+    const output = await model(inputs);
+    const probs = softmax(Array.from(output.logits.data));
 
-    const scores = { neutral: 0, happy: 0, angry: 0, disgust: 0, fear: 0, sad: 0 };
-    let winTopKey = 'neutral';
+    const scores = {
+      angry: 0,
+      calm: 0,
+      disgust: 0,
+      fearful: 0,
+      happy: 0,
+      sad: 0,
+      surprised: 0,
+    };
+    let winTopKey = 'calm';
     let winTopVal = -1;
 
-    for (const item of rawResults) {
-      const key = String(item.label || '').toLowerCase().trim();
-      const val = Math.max(0, Math.min(1, Number(item.score) || 0));
+    for (let idx = 0; idx < probs.length; idx++) {
+      const key = String(id2label[idx] || idx).toLowerCase().trim();
+      const val = probs[idx];
       if (key in scores) {
         scores[key] = val;
         if (val > winTopVal) {
@@ -389,14 +408,14 @@ export async function classifyEmotionFromPcm(samples, sampleRate, onProgress) {
     })
     .sort((a, b) => b.score - a.score);
 
-  const dominant = emotions[0] || { key: 'neutral', label: 'Neutro / Calmo', score: 0 };
+  const dominant = emotions[0] || { key: 'calm', label: 'Calmo / Neutro', score: 0 };
 
   return {
     model: SER_MODEL_ID,
     dominantKey: dominant.key,
     dominantLabel: dominant.label,
     confidence: dominant.score,
-    emotions: emotions.slice(0, 4), // Top 4 crisp emotions for mobile cards
+    emotions: emotions.slice(0, 4),
     allEmotions: emotions,
     rawScores,
     windows: windowReports,

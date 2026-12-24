@@ -457,12 +457,13 @@ export default function ResultView({ analysis, onBack, onDelete }) {
             Estados Emocionais (IA Neural SER)
           </p>
           <div className="grid grid-cols-1 gap-1.5 text-[11px] text-slate-400 leading-snug">
-            <div><strong className="text-slate-200">Neutro / Calmo:</strong> fala natural, controlada e sem picos de estresse.</div>
+            <div><strong className="text-slate-200">Calmo / Neutro:</strong> fala natural, controlada e sem picos de estresse.</div>
             <div><strong className="text-slate-200">Feliz / Positivo:</strong> tom leve, aberto e energético.</div>
+            <div><strong className="text-slate-200">Surpreso:</strong> reação rápida ou mudança brusca de entonação.</div>
             <div><strong className="text-slate-200">Raiva / Tenso:</strong> entonação rígida, irritação ou pressão vocal elevada.</div>
-            <div><strong className="text-slate-200">Desconforto / Defensivo:</strong> sinal de incômodo, rejeição ou postura fechada.</div>
+            <div><strong className="text-slate-200">Desconforto / Chateado:</strong> sinal de incômodo, reclamação ou postura fechada.</div>
             <div><strong className="text-slate-200">Ansioso / Receio:</strong> voz apressada, incerta ou com leve instabilidade.</div>
-            <div><strong className="text-slate-200">Abatido / Triste:</strong> baixa energia, cansaço ou desânimo (peso mínimo no risco de mentira).</div>
+            <div><strong className="text-slate-200">Abatido / Cansado:</strong> baixa energia, cansaço ou desânimo (peso mínimo no risco de mentira).</div>
           </div>
         </div>
       </div>
