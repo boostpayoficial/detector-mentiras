@@ -28,6 +28,32 @@ export function isEmotionModelLoaded() {
 }
 
 /**
+ * Checks whether the quantized ONNX model weights are already stored
+ * in the browser's Cache API (Transformers.js browser cache).
+ */
+export async function isEmotionModelCached() {
+  if (loadedReady) return true;
+  if (typeof caches === 'undefined') return false;
+  try {
+    const cacheNames = await caches.keys();
+    for (const name of cacheNames) {
+      if (!name.toLowerCase().includes('transformers')) continue;
+      const cache = await caches.open(name);
+      const keys = await cache.keys();
+      const hasModel = keys.some(
+        (req) =>
+          req.url.includes('wav2vec2-base-Speech_Emotion_Recognition-ONNX') &&
+          req.url.includes('.onnx'),
+      );
+      if (hasModel) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/**
  * Lazily initializes the quantized 6-emotion Wav2Vec2 Speech Emotion Recognition pipeline.
  * Runs 100% locally in the browser via ONNX Runtime Web.
  */

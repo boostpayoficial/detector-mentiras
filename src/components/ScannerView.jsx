@@ -16,7 +16,7 @@ import {
 import LiveVisualizer from './LiveVisualizer.jsx';
 import ResultView from './ResultView.jsx';
 import { startRealtimeCapture, analyzeAudioFile } from '../audio/voiceAnalyzer.js';
-import { isEmotionModelLoaded, loadEmotionModel } from '../audio/emotionModel.js';
+import { isEmotionModelLoaded, isEmotionModelCached, loadEmotionModel } from '../audio/emotionModel.js';
 import { api } from '../api.js';
 
 function formatTimer(seconds) {
@@ -49,7 +49,31 @@ export default function ScannerView({ onSaved }) {
   const modelReady = neuralStatus === 'ready';
 
   useEffect(() => {
+    let active = true;
+    if (!isEmotionModelLoaded()) {
+      (async () => {
+        const cached = await isEmotionModelCached();
+        if (!active || !cached) return;
+        // Silently warm up from browser Cache API — no re-download!
+        setNeuralStatus('loading');
+        setProgressInfo({ stage: 'loading', progress: 100, text: 'Carregando modelo do cache local...' });
+        try {
+          await loadEmotionModel();
+          if (active) {
+            setNeuralStatus('ready');
+            setProgressInfo(null);
+          }
+        } catch {
+          if (active) {
+            setNeuralStatus('idle');
+            setProgressInfo(null);
+          }
+        }
+      })();
+    }
+
     return () => {
+      active = false;
       if (timerRef.current) clearInterval(timerRef.current);
       if (sessionRef.current) {
         sessionRef.current.stop().catch(() => {});
