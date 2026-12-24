@@ -484,7 +484,29 @@ async function fuseWithNeuralEmotion(dspReport, samples, sampleRate, options = {
   else if (fusedLieProb >= 56) verdict = 'INCONSISTÊNCIA ELEVADA';
   else if (fusedLieProb >= 40) verdict = 'INDÍCIO DE TENSÃO';
 
-  const neuralInsight = `Rede neural SER (Wav2Vec2) classificou a emoção dominante como "${neural.dominantLabel}" com ${neural.confidence}% de confiança.`;
+  const neuralInsight = neural.windows?.length > 1
+    ? `Rede neural SER analisou ${neural.windows.length} trechos (áudio filtrado em 16 kHz) e classificou a emoção dominante como "${neural.dominantLabel}" (${neural.confidence}%).`
+    : `Rede neural SER (Wav2Vec2) classificou a emoção dominante como "${neural.dominantLabel}" com ${neural.confidence}% de confiança.`;
+
+  // Blend per-window neural stress into the acoustic timeline curve
+  const enhancedTimeline = Array.isArray(dspReport.timeline) && neural.windows?.length
+    ? dspReport.timeline.map((pt) => {
+        // Find closest neural window for this timestamp
+        let closest = neural.windows[0];
+        let bestDist = Infinity;
+        for (const w of neural.windows) {
+          const dist = Math.abs(pt.t - w.midSec);
+          if (dist < bestDist) {
+            bestDist = dist;
+            closest = w;
+          }
+        }
+        return {
+          ...pt,
+          tension: Math.round(clamp(pt.tension * 0.52 + closest.stress * 0.48, 8, 98)),
+        };
+      })
+    : dspReport.timeline;
 
   return {
     ...dspReport,
@@ -499,8 +521,10 @@ async function fuseWithNeuralEmotion(dspReport, samples, sampleRate, options = {
       neural_model: neural.model,
       neural_confidence: neural.confidence,
       neural_stress_score: Math.round(neuralStress),
+      neural_windows: neural.windows || [],
       emotions: neural.emotions,
     },
+    timeline: enhancedTimeline,
     insights: [neuralInsight, ...(dspReport.insights || [])],
   };
 }

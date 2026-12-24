@@ -301,6 +301,46 @@ export default function ResultView({ analysis, onBack, onDelete }) {
       {/* Timeline Chart */}
       <TimelineChart timeline={analysis.timeline} color={theme.color} />
 
+      {/* Per-window neural emotional breakdown (when audio has multiple segments) */}
+      {Array.isArray(metrics.neural_windows) && metrics.neural_windows.length > 1 && (
+        <div className="panel-forensic rounded-3xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-sm font-semibold text-white">
+              Mapa Emocional por Trecho
+            </h3>
+            <span className="text-[10px] font-mono-tabular text-slate-500">
+              {metrics.neural_windows.length} janelas
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {metrics.neural_windows.map((w, idx) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-[11px]"
+              >
+                <span className="font-mono-tabular text-slate-400 shrink-0">
+                  {Number(w.startSec).toFixed(0)}s–{Number(w.endSec).toFixed(0)}s
+                </span>
+                <span className="text-slate-200 font-medium truncate flex-1 text-center">
+                  {w.dominantLabel}
+                </span>
+                <span
+                  className={`font-mono-tabular font-semibold shrink-0 ${
+                    w.stress >= 65
+                      ? 'text-rose-400'
+                      : w.stress >= 42
+                        ? 'text-amber-400'
+                        : 'text-emerald-400'
+                  }`}
+                >
+                  {w.stress}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Forensic Telemetry Grid */}
       <div className="grid grid-cols-2 gap-3">
         <div className="panel-forensic rounded-2xl p-3.5">
