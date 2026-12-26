@@ -163,21 +163,68 @@ export async function resampleAndFilterTo16k(samples, sourceSampleRate) {
     const source = offlineCtx.createBufferSource();
     source.buffer = buffer;
 
+    // Human-voice bandpass: removes <85 Hz wind/rumble and >4200 Hz static hiss
     const hpFilter = offlineCtx.createBiquadFilter();
     hpFilter.type = 'highpass';
-    hpFilter.frequency.value = 80;
+    hpFilter.frequency.value = 85;
     hpFilter.Q.value = 0.7;
 
+    const lpFilter = offlineCtx.createBiquadFilter();
+    lpFilter.type = 'lowpass';
+    lpFilter.frequency.value = 4200;
+    lpFilter.Q.value = 0.7;
+
     source.connect(hpFilter);
-    hpFilter.connect(offlineCtx.destination);
+    hpFilter.connect(lpFilter);
+    lpFilter.connect(offlineCtx.destination);
     source.start(0);
 
     const rendered = await offlineCtx.startRendering();
-    return rendered.getChannelData(0);
+    return applyAdaptiveNoiseGate(rendered.getChannelData(0), TARGET_SAMPLE_RATE);
   } catch (err) {
     console.warn('[SER] OfflineAudioContext fallback para resample linear:', err?.message);
-    return linearResample16k(sliced, sourceSampleRate);
+    return applyAdaptiveNoiseGate(linearResample16k(sliced, sourceSampleRate), TARGET_SAMPLE_RATE);
   }
+}
+
+/**
+ * Lightweight adaptive noise gate: estimates the quietest 15% blocks as the
+ * background noise floor and smoothly attenuates non-speech hiss between words.
+ */
+function applyAdaptiveNoiseGate(samples, sampleRate) {
+  const blockSize = Math.floor(sampleRate * 0.04); // 40ms frames
+  if (samples.length < blockSize * 6) return samples;
+
+  const blockRms = [];
+  for (let i = 0; i + blockSize <= samples.length; i += blockSize) {
+    let sum = 0;
+    for (let j = i; j < i + blockSize; j++) {
+      sum += samples[j] * samples[j];
+    }
+    blockRms.push(Math.sqrt(sum / blockSize));
+  }
+
+  const sorted = [...blockRms].sort((a, b) => a - b);
+  const noiseFloor = sorted[Math.floor(sorted.length * 0.15)] || 0.002;
+  const gateThreshold = Math.max(0.006, noiseFloor * 1.9);
+
+  const out = new Float32Array(samples.length);
+  out.set(samples);
+
+  for (let b = 0; b < blockRms.length; b++) {
+    const rms = blockRms[b];
+    if (rms < gateThreshold) {
+      // Soft attenuation (not hard zero) to avoid unnatural digital clicks
+      const ratio = rms / Math.max(0.0001, gateThreshold);
+      const gain = Math.max(0.12, ratio * ratio);
+      const start = b * blockSize;
+      const end = Math.min(out.length, start + blockSize);
+      for (let i = start; i < end; i++) {
+        out[i] *= gain;
+      }
+    }
+  }
+  return out;
 }
 
 function trimSilence(samples, sampleRate) {

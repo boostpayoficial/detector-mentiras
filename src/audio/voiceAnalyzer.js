@@ -206,7 +206,29 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
   const activePitches = pitchFrames.filter((p) => p >= 75 && p <= 420);
 
   if (activeRms.length < 4) {
-    throw new Error('Voz muito baixa ou apenas silêncio detectado. Fale mais perto do microfone.');
+    const err = new Error('Nenhuma fala humana suficiente foi detectada (áudio muito baixo ou apenas silêncio). Fale mais perto do microfone ou envie um áudio com voz clara.');
+    err.code = 'INSUFFICIENT_SPEECH';
+    throw err;
+  }
+
+  // --- Strict Human Speech / Anti-Noise Gate ---
+  // Continuous background noise (fan, wind, rain, traffic, hiss) has flat RMS
+  // and almost NO periodic pitch frames or low harmonic flatness.
+  const pitchedRatio = activeRms.length > 0 ? activePitches.length / activeRms.length : 0;
+  const activeFlatnessMean = activeFlatness.length ? mean(activeFlatness) : 1;
+  const voicedDurationSec = activeRms.length * frameDuration;
+  const pitchedDurationSec = activePitches.length * frameDuration;
+
+  const isPureNoiseOrInsufficient =
+    activePitches.length < 8 ||
+    pitchedDurationSec < 0.45 ||
+    (pitchedRatio < 0.16 && voicedDurationSec < 3) ||
+    activeFlatnessMean > 0.34;
+
+  if (isPureNoiseOrInsufficient) {
+    const err = new Error('Fala insuficiente ou nenhuma fala detectada neste áudio (apenas ruído de fundo). Grave ou envie um áudio com voz humana clara para analisar.');
+    err.code = 'INSUFFICIENT_SPEECH';
+    throw err;
   }
 
   // Pitch statistics & eGeMAPS-standard Semitone variation (normalizes male vs female F0)

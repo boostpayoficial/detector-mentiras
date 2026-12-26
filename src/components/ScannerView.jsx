@@ -30,6 +30,7 @@ export default function ScannerView({ onSaved }) {
   const [processing, setProcessing] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState('');
+  const [errorKind, setErrorKind] = useState('error'); // 'error' | 'no_speech'
   const [result, setResult] = useState(null);
   const [analyser, setAnalyser] = useState(null);
   const [neuralStatus, setNeuralStatus] = useState(isEmotionModelLoaded() ? 'ready' : 'idle'); // 'idle' | 'loading' | 'ready'
@@ -137,6 +138,7 @@ export default function ScannerView({ onSaved }) {
       const timestampLabel = `Gravação ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
       await saveAnalysis(report, timestampLabel);
     } catch (err) {
+      setErrorKind(err?.code === 'INSUFFICIENT_SPEECH' ? 'no_speech' : 'error');
       setError(err.message || 'Erro ao analisar o áudio na rede neural.');
     } finally {
       setProcessing(false);
@@ -150,6 +152,7 @@ export default function ScannerView({ onSaved }) {
     if (!file) return;
 
     setError('');
+    setErrorKind('error');
     setResult(null);
     setProcessing(true);
     setProgressInfo(null);
@@ -167,6 +170,7 @@ export default function ScannerView({ onSaved }) {
       const baseName = file.name.replace(/\.[^/.]+$/, '').slice(0, 60) || 'Áudio do WhatsApp';
       await saveAnalysis(report, baseName);
     } catch (err) {
+      setErrorKind(err?.code === 'INSUFFICIENT_SPEECH' ? 'no_speech' : 'error');
       setError(err.message || 'Falha ao processar o arquivo de áudio na rede neural.');
     } finally {
       setProcessing(false);
@@ -265,9 +269,26 @@ export default function ScannerView({ onSaved }) {
       </div>
 
       {error && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200 leading-relaxed">
-          <AlertCircle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
-          <span>{error}</span>
+        <div
+          className={`flex items-start gap-2.5 rounded-2xl border p-3.5 text-xs leading-relaxed ${
+            errorKind === 'no_speech'
+              ? 'border-amber-500/35 bg-amber-500/10 text-amber-100'
+              : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+          }`}
+        >
+          <AlertCircle
+            className={`h-4 w-4 shrink-0 mt-0.5 ${
+              errorKind === 'no_speech' ? 'text-amber-400' : 'text-rose-400'
+            }`}
+          />
+          <div>
+            {errorKind === 'no_speech' && (
+              <p className="font-semibold text-amber-300 mb-0.5">
+                Fala insuficiente detectada
+              </p>
+            )}
+            <span>{error}</span>
+          </div>
         </div>
       )}
 
