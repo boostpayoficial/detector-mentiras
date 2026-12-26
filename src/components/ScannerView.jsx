@@ -9,8 +9,6 @@ import {
   Activity,
   FileAudio,
   Cpu,
-  Download,
-  Lock,
   CheckCircle2,
 } from 'lucide-react';
 import LiveVisualizer from './LiveVisualizer.jsx';
@@ -34,7 +32,7 @@ export default function ScannerView({ onSaved }) {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [analyser, setAnalyser] = useState(null);
-  const [neuralStatus, setNeuralStatus] = useState(isEmotionModelLoaded() ? 'ready' : 'idle'); // 'idle' | 'loading' | 'ready' | 'error'
+  const [neuralStatus, setNeuralStatus] = useState(isEmotionModelLoaded() ? 'ready' : 'idle'); // 'idle' | 'loading' | 'ready'
   const [progressInfo, setProgressInfo] = useState(null);
   const [telemetry, setTelemetry] = useState({
     energy: 0,
@@ -46,8 +44,6 @@ export default function ScannerView({ onSaved }) {
   const timerRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  const modelReady = neuralStatus === 'ready';
-
   useEffect(() => {
     let active = true;
     if (!isEmotionModelLoaded()) {
@@ -56,18 +52,11 @@ export default function ScannerView({ onSaved }) {
         if (!active || !cached) return;
         // Silently warm up from browser Cache API — no re-download!
         setNeuralStatus('loading');
-        setProgressInfo({ stage: 'loading', progress: 100, text: 'Carregando modelo do cache local...' });
         try {
           await loadEmotionModel();
-          if (active) {
-            setNeuralStatus('ready');
-            setProgressInfo(null);
-          }
+          if (active) setNeuralStatus('ready');
         } catch {
-          if (active) {
-            setNeuralStatus('idle');
-            setProgressInfo(null);
-          }
+          if (active) setNeuralStatus('idle');
         }
       })();
     }
@@ -82,22 +71,6 @@ export default function ScannerView({ onSaved }) {
     };
   }, []);
 
-  async function handleDownloadModel() {
-    if (neuralStatus === 'loading' || neuralStatus === 'ready') return;
-    setError('');
-    setNeuralStatus('loading');
-    setProgressInfo({ stage: 'downloading', progress: 4, text: 'Iniciando download do modelo neural...' });
-    try {
-      await loadEmotionModel((info) => setProgressInfo(info));
-      setNeuralStatus('ready');
-      setProgressInfo(null);
-    } catch (err) {
-      setNeuralStatus('error');
-      setProgressInfo(null);
-      setError(err?.message || 'Não foi possível baixar o modelo neural. Verifique sua conexão e tente novamente.');
-    }
-  }
-
   async function saveAnalysis(report, fallbackTitle) {
     const cleanTitle = title.trim() || fallbackTitle;
     const savedRes = await api.createAnalysis({
@@ -111,11 +84,6 @@ export default function ScannerView({ onSaved }) {
   }
 
   async function handleStartRecording() {
-    if (!modelReady) {
-      setError('Baixe o modelo neural IA primeiro para liberar a gravação.');
-      return;
-    }
-
     setError('');
     setResult(null);
     setSeconds(0);
@@ -157,9 +125,15 @@ export default function ScannerView({ onSaved }) {
     sessionRef.current = null;
 
     try {
+      // Automatically downloads & initializes the neural SER model on first use
       const report = await activeSession.stop({
-        onProgress: (info) => setProgressInfo(info),
+        onProgress: (info) => {
+          setProgressInfo(info);
+          if (info?.stage === 'downloading') setNeuralStatus('loading');
+          if (info?.stage === 'ready') setNeuralStatus('ready');
+        },
       });
+      setNeuralStatus('ready');
       const timestampLabel = `Gravação ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
       await saveAnalysis(report, timestampLabel);
     } catch (err) {
@@ -175,20 +149,21 @@ export default function ScannerView({ onSaved }) {
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file) return;
 
-    if (!modelReady) {
-      setError('Baixe o modelo neural IA primeiro para analisar arquivos de áudio.');
-      return;
-    }
-
     setError('');
     setResult(null);
     setProcessing(true);
     setProgressInfo(null);
 
     try {
+      // Automatically downloads & initializes the neural SER model on first use
       const report = await analyzeAudioFile(file, {
-        onProgress: (info) => setProgressInfo(info),
+        onProgress: (info) => {
+          setProgressInfo(info);
+          if (info?.stage === 'downloading') setNeuralStatus('loading');
+          if (info?.stage === 'ready') setNeuralStatus('ready');
+        },
       });
+      setNeuralStatus('ready');
       const baseName = file.name.replace(/\.[^/.]+$/, '').slice(0, 60) || 'Áudio do WhatsApp';
       await saveAnalysis(report, baseName);
     } catch (err) {
@@ -215,64 +190,33 @@ export default function ScannerView({ onSaved }) {
         ? 'from-emerald-400 to-amber-400'
         : 'from-cyan-400 to-emerald-400';
 
+  const isDownloading = progressInfo?.stage === 'downloading' && typeof progressInfo?.progress === 'number';
+
   return (
     <div className="space-y-4 pb-6">
-      {/* Neural Model Required Banner / CTA */}
-      {!modelReady ? (
-        <div className="relative rounded-3xl border border-cyan-400/45 bg-gradient-to-br from-cyan-500/15 via-slate-950/90 to-emerald-500/10 p-4 shadow-[0_0_32px_-12px_rgba(0,240,255,0.5)] space-y-3 overflow-hidden">
-          <div className="scanline-overlay absolute inset-0 opacity-30" />
-
-          <div className="relative flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300">
-              <Cpu className={`h-5 w-5 ${neuralStatus === 'loading' ? 'animate-spin' : ''}`} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="font-display text-sm font-bold text-white">
-                {neuralStatus === 'loading'
-                  ? 'Baixando Rede Neural SER...'
-                  : 'Ative a Inteligência Neural'}
-              </h2>
-              <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
-                Baixe o modelo <strong className="text-cyan-200">Wav2Vec2 SER 7 emoções (~180 MB)</strong> uma única vez para liberar a gravação e análise de áudios. Ele fica salvo no aparelho.
-              </p>
-            </div>
-          </div>
-
-          {neuralStatus === 'loading' ? (
-            <div className="relative space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-[11px] font-mono-tabular text-cyan-200">
-                <span>{progressInfo?.text || 'Carregando modelo...'}</span>
-                <span>{progressInfo?.progress ?? 0}%</span>
-              </div>
-              <div className="h-2.5 w-full rounded-full bg-slate-900 overflow-hidden border border-cyan-500/25">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-200"
-                  style={{ width: `${Math.max(4, progressInfo?.progress || 4)}%` }}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="relative">
-              <span className="pointer-events-none absolute inset-0 rounded-2xl bg-cyan-400/35 animate-pulse-ring" />
-              <button
-                type="button"
-                onClick={handleDownloadModel}
-                className="relative z-10 w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-emerald-400 px-4 py-3.5 text-sm font-bold text-slate-950 shadow-[0_8px_28px_-6px_rgba(0,240,255,0.65)] active:scale-[0.98] transition"
-              >
-                <Download className="h-4.5 w-4.5 animate-bounce" />
-                {neuralStatus === 'error' ? 'Tentar Baixar Modelo Novamente' : 'Baixar Modelo Neural IA'}
-              </button>
-            </div>
-          )}
-        </div>
-      ) : (
+      {/* Compact non-blocking neural engine status pill */}
+      {neuralStatus === 'ready' ? (
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
             <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
             <span>Rede Neural SER Ativa (Wav2Vec2)</span>
           </div>
           <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-mono-tabular uppercase text-emerald-300">
-            100% Neural
+            7 Emoções
+          </span>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-cyan-500/25 bg-slate-950/70 px-3.5 py-2.5">
+          <div className="flex items-center gap-2 text-xs font-medium text-cyan-200 min-w-0">
+            <Cpu className={`h-4 w-4 text-cyan-400 shrink-0 ${neuralStatus === 'loading' ? 'animate-spin' : ''}`} />
+            <span className="truncate">
+              {neuralStatus === 'loading'
+                ? 'Preparando IA Neural SER...'
+                : 'IA Neural Wav2Vec2 SER (ativa ao analisar)'}
+            </span>
+          </div>
+          <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-mono-tabular uppercase text-cyan-300">
+            Auto
           </span>
         </div>
       )}
@@ -312,7 +256,7 @@ export default function ScannerView({ onSaved }) {
         <input
           type="text"
           maxLength={80}
-          disabled={!modelReady || recording || processing}
+          disabled={recording || processing}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Identificação opcional (ex: Pergunta 1 — João)"
@@ -365,13 +309,27 @@ export default function ScannerView({ onSaved }) {
               <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-cyan-400/40 bg-cyan-500/10">
                 <Loader2 className="h-7 w-7 text-cyan-300 animate-spin" />
               </div>
-              <div className="w-full max-w-xs space-y-1">
+              <div className="w-full max-w-xs space-y-2">
                 <p className="font-display text-sm font-semibold text-white">
                   {progressInfo?.text || 'Executando Rede Neural SER...'}
                 </p>
-                <p className="text-xs text-slate-400">
-                  Classificando emoção (Wav2Vec2) + marcadores acústicos
-                </p>
+                {isDownloading ? (
+                  <div className="space-y-1">
+                    <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden border border-cyan-500/20">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-200"
+                        style={{ width: `${Math.max(4, progressInfo.progress)}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      Preparação única da IA no aparelho — próximas análises serão instantâneas
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    Classificando emoção (Wav2Vec2) + marcadores acústicos eGeMAPS
+                  </p>
+                )}
               </div>
             </div>
           ) : mode === 'record' ? (
@@ -382,20 +340,15 @@ export default function ScannerView({ onSaved }) {
                 )}
                 <button
                   type="button"
-                  disabled={!modelReady}
                   onClick={recording ? handleStopRecording : handleStartRecording}
-                  className={`relative z-10 flex h-24 w-24 items-center justify-center rounded-full transition shadow-2xl ${
-                    !modelReady
-                      ? 'bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed opacity-70'
-                      : recording
-                        ? 'bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-600/40 ring-4 ring-rose-400/25 active:scale-95'
-                        : 'bg-gradient-to-br from-cyan-400 to-emerald-500 shadow-cyan-500/35 ring-4 ring-cyan-400/20 active:scale-95'
+                  className={`relative z-10 flex h-24 w-24 items-center justify-center rounded-full transition shadow-2xl active:scale-95 ${
+                    recording
+                      ? 'bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-600/40 ring-4 ring-rose-400/25'
+                      : 'bg-gradient-to-br from-cyan-400 to-emerald-500 shadow-cyan-500/35 ring-4 ring-cyan-400/20'
                   }`}
                   aria-label={recording ? 'Parar e analisar gravação' : 'Iniciar gravação de voz'}
                 >
-                  {!modelReady ? (
-                    <Lock className="h-8 w-8" />
-                  ) : recording ? (
+                  {recording ? (
                     <Square className="h-8 w-8 fill-white text-white" />
                   ) : (
                     <Mic className="h-9 w-9 text-slate-950" />
@@ -404,18 +357,12 @@ export default function ScannerView({ onSaved }) {
               </div>
               <div className="text-center">
                 <p className="font-display text-sm font-semibold text-white">
-                  {!modelReady
-                    ? 'Gravação bloqueada'
-                    : recording
-                      ? 'Toque para encerrar e analisar'
-                      : 'Toque para gravar a voz'}
+                  {recording ? 'Toque para encerrar e analisar' : 'Toque para gravar a voz'}
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  {!modelReady
-                    ? 'Baixe o modelo neural acima para liberar'
-                    : recording
-                      ? `Capturando em tempo real (${formatTimer(seconds)}) — fale por 5 a 15s`
-                      : 'Recomendado: 5 a 15 segundos de fala natural'}
+                  {recording
+                    ? `Capturando em tempo real (${formatTimer(seconds)}) — fale por 5 a 15s`
+                    : 'Recomendado: 5 a 15 segundos de fala natural'}
                 </p>
               </div>
             </div>
@@ -424,38 +371,24 @@ export default function ScannerView({ onSaved }) {
               <input
                 ref={fileInputRef}
                 type="file"
-                disabled={!modelReady}
                 accept="audio/*,.ogg,.opus,.mp3,.m4a,.wav,.webm"
                 onChange={handleFileChange}
                 className="hidden"
               />
               <button
                 type="button"
-                disabled={!modelReady}
                 onClick={() => fileInputRef.current?.click()}
-                className={`w-full flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-5 py-9 text-center transition ${
-                  !modelReady
-                    ? 'border-slate-800 bg-slate-950/50 opacity-60 cursor-not-allowed'
-                    : 'border-cyan-500/30 bg-cyan-500/5 hover:border-cyan-400/60 hover:bg-cyan-500/10 active:scale-[0.99]'
-                }`}
+                className="w-full flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-cyan-500/30 bg-cyan-500/5 px-5 py-9 text-center hover:border-cyan-400/60 hover:bg-cyan-500/10 active:scale-[0.99] transition"
               >
-                <div
-                  className={`flex h-14 w-14 items-center justify-center rounded-2xl ring-1 ${
-                    !modelReady
-                      ? 'bg-slate-800 text-slate-500 ring-slate-700'
-                      : 'bg-cyan-500/15 text-cyan-300 ring-cyan-400/30'
-                  }`}
-                >
-                  {!modelReady ? <Lock className="h-7 w-7" /> : <FileAudio className="h-7 w-7" />}
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-400/30">
+                  <FileAudio className="h-7 w-7" />
                 </div>
                 <div>
                   <p className="font-display text-sm font-semibold text-white">
-                    {!modelReady ? 'Upload bloqueado' : 'Enviar Áudio do WhatsApp ou Arquivo'}
+                    Enviar Áudio do WhatsApp ou Arquivo
                   </p>
                   <p className="text-xs text-slate-400 mt-1">
-                    {!modelReady
-                      ? 'Baixe o modelo neural acima para analisar áudios'
-                      : 'Suporta .ogg, .opus, .mp3, .m4a, .wav e .webm'}
+                    Suporta .ogg, .opus, .mp3, .m4a, .wav e .webm
                   </p>
                 </div>
               </button>
@@ -468,7 +401,7 @@ export default function ScannerView({ onSaved }) {
       <div className="grid grid-cols-3 gap-2.5 text-center">
         {[
           { label: 'Rede Neural', sub: 'Wav2Vec2 SER' },
-          { label: 'Micro-Tremor', sub: 'Jitter & F0' },
+          { label: 'Micro-Tremor', sub: 'Jitter & HNR' },
           { label: 'Cadência', sub: 'Pausas & Energia' },
         ].map((item) => (
           <div key={item.label} className="rounded-2xl border border-slate-800/80 bg-slate-950/50 p-2.5">
