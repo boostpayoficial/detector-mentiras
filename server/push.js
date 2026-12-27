@@ -35,6 +35,25 @@ const REMINDER_MESSAGES = [
   },
 ];
 
+const WINBACK_MESSAGES = [
+  {
+    title: 'Sentimos sua falta no VoxTruth! 🎙️',
+    body: 'Seu plano expirou. Volte a assinar e analise áudios do WhatsApp em segundos.',
+  },
+  {
+    title: 'Ficou com dúvida em algum áudio hoje?',
+    body: 'Reative sua assinatura no VoxTruth e libere a IA de detecção de tensão vocal novamente.',
+  },
+  {
+    title: 'Seu detector vocal está te esperando',
+    body: 'Renove seu acesso agora e volte a checar micro-tremores, pausas e emoção na voz.',
+  },
+  {
+    title: 'Não fique na dúvida!',
+    body: 'Seu acesso ao VoxTruth está pausado. Volte a assinar para continuar analisando áudios.',
+  },
+];
+
 let vapidConfigured = false;
 let cachedPublicKey = null;
 let schedulerStarted = false;
@@ -103,8 +122,9 @@ function getLocalBrazilParts(date = new Date()) {
   };
 }
 
-function pickMessage(seed) {
-  return REMINDER_MESSAGES[Math.abs(seed) % REMINDER_MESSAGES.length];
+function pickMessage(seed, isActive) {
+  const list = isActive ? REMINDER_MESSAGES : WINBACK_MESSAGES;
+  return list[Math.abs(seed) % list.length];
 }
 
 async function runPeriodicReminders() {
@@ -116,7 +136,7 @@ async function runPeriodicReminders() {
 
     const slotId = `${dateKey}:${activeSlot.key}`;
 
-    // Target ONLY active non-lifetime, non-admin users who haven't received this slot yet
+    // Target ALL non-lifetime, non-admin users indefinitely (active AND expired/canceled win-back!)
     const rows = db.prepare(`
       SELECT
         ps.id AS sub_id,
@@ -132,7 +152,6 @@ async function runPeriodicReminders() {
       JOIN users u ON u.id = ps.user_id
       WHERE u.role != 'admin'
         AND u.plan_period != 'lifetime'
-        AND u.subscription_status = 'active'
         AND (ps.last_sent_slot IS NULL OR ps.last_sent_slot != ?)
     `).all(slotId);
 
@@ -140,9 +159,8 @@ async function runPeriodicReminders() {
 
     let sent = 0;
     for (const row of rows) {
-      if (!isSubscriptionActive(row)) continue;
-
-      const msg = pickMessage(row.user_id + hour + dateKey.charCodeAt(9));
+      const active = isSubscriptionActive(row);
+      const msg = pickMessage(row.user_id + hour + dateKey.charCodeAt(9), active);
       const payload = JSON.stringify({
         title: msg.title,
         body: msg.body,
