@@ -1,8 +1,9 @@
-const CACHE_NAME = 'voxtruth-shell-v1';
+const CACHE_NAME = 'voxtruth-shell-v2';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
   '/logo.webp',
+  '/badge-96.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -51,7 +52,12 @@ self.addEventListener('fetch', (event) => {
       caches.match(request).then((cached) => {
         if (cached) return cached;
         return fetch(request).then((response) => {
-          if (response.ok && (url.pathname.startsWith('/assets/') || url.pathname.endsWith('.webp'))) {
+          if (
+            response.ok &&
+            (url.pathname.startsWith('/assets/') ||
+              url.pathname.endsWith('.webp') ||
+              url.pathname.endsWith('.png'))
+          ) {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
           }
@@ -84,7 +90,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: '/logo.webp',
-      badge: '/logo.webp',
+      badge: '/badge-96.png',
       tag: data.tag,
       renotify: false,
       vibrate: [120, 60, 120],
