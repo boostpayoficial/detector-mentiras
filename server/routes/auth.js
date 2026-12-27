@@ -155,4 +155,19 @@ router.get('/me', (req, res) => {
   return res.json({ user: sanitizeUser(user) });
 });
 
+router.post('/complete-onboarding', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Não autenticado.' });
+  }
+  db.prepare(`
+    UPDATE users
+    SET onboarding_completed = 1, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(user.id);
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+  return res.json({ user: sanitizeUser(updated) });
+});
+
 export default router;

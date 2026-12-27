@@ -11,6 +11,7 @@ import AdminView from './components/AdminView.jsx';
 import InstallPwaBanner from './components/InstallPwaBanner.jsx';
 import InstallGateScreen from './components/InstallGateScreen.jsx';
 import NotificationBanner, { subscribeDeviceToPush } from './components/NotificationBanner.jsx';
+import OnboardingTour from './components/OnboardingTour.jsx';
 
 export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
@@ -21,6 +22,7 @@ export default function App() {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installDismissed, setInstallDismissed] = useState(false);
   const [showNotifBanner, setShowNotifBanner] = useState(false);
+  const [showTour, setShowTour] = useState(false);
 
   const isStandalone =
     typeof window !== 'undefined' &&
@@ -83,6 +85,11 @@ export default function App() {
     if (user?.id) {
       loadAnalyses();
 
+      // Show interactive tour automatically on first login of a new account
+      if (!user.onboarding_completed) {
+        setShowTour(true);
+      }
+
       const eligibleForReminders = user.role !== 'admin' && user.plan_period !== 'lifetime';
       const supportsPush =
         typeof window !== 'undefined' &&
@@ -121,6 +128,20 @@ export default function App() {
     setActiveTab('scanner');
     setInstallDismissed(false);
     setShowNotifBanner(false);
+    setShowTour(false);
+  }
+
+  async function handleFinishTour() {
+    setShowTour(false);
+    setActiveTab('scanner');
+    if (user && !user.onboarding_completed) {
+      try {
+        const res = await api.completeOnboarding();
+        if (res?.user) setUser(res.user);
+      } catch {
+        // ignore network hiccup
+      }
+    }
   }
 
   async function handleInstallPwa() {
@@ -246,7 +267,13 @@ export default function App() {
           />
         )}
         {safeTab === 'admin' && isAdmin && (
-          <AdminView currentUserId={user.id} />
+          <AdminView
+            currentUserId={user.id}
+            onStartTour={() => {
+              setActiveTab('scanner');
+              setShowTour(true);
+            }}
+          />
         )}
         {safeTab === 'profile' && (
           <ProfileView
@@ -264,6 +291,14 @@ export default function App() {
         onChange={setActiveTab}
         isAdmin={isAdmin}
       />
+
+      {showTour && (
+        <OnboardingTour
+          isAdmin={isAdmin}
+          onNavigateTab={setActiveTab}
+          onFinish={handleFinishTour}
+        />
+      )}
     </div>
   );
 }

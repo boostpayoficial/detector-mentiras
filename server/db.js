@@ -51,6 +51,7 @@ export function initDatabase() {
       current_period_start TEXT,
       expires_at TEXT,
       last_order_id TEXT,
+      onboarding_completed INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -143,6 +144,12 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_voice_baselines_user_id ON voice_baselines(user_id);
   `);
 
+  // Safe migration for existing SQLite databases created before onboarding_completed existed
+  const userCols = db.prepare(`PRAGMA table_info(users)`).all().map((c) => c.name);
+  if (!userCols.includes('onboarding_completed')) {
+    db.exec(`ALTER TABLE users ADD COLUMN onboarding_completed INTEGER NOT NULL DEFAULT 0`);
+  }
+
   // Periodically prune expired sessions at startup
   db.prepare(`DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')`).run();
 
@@ -202,6 +209,7 @@ export function sanitizeUser(row) {
     current_period_start: row.current_period_start,
     expires_at: row.expires_at,
     has_password: Boolean(row.password_hash),
+    onboarding_completed: Boolean(row.onboarding_completed),
     last_order_id: row.last_order_id || null,
     created_at: row.created_at,
     updated_at: row.updated_at,

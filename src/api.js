@@ -62,6 +62,11 @@ export const api = {
 
   me: () => request('/api/auth/me'),
 
+  completeOnboarding: () =>
+    request('/api/auth/complete-onboarding', {
+      method: 'POST',
+    }),
+
   // Isolated per-user Analyses
   listAnalyses: () => request('/api/analyses'),
 

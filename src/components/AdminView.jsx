@@ -14,6 +14,7 @@ import {
   AlertCircle,
   Copy,
   Check,
+  Sparkles,
 } from 'lucide-react';
 import { api } from '../api.js';
 
@@ -44,7 +45,7 @@ function toDateInputValue(iso) {
   return d.toISOString().slice(0, 10);
 }
 
-export default function AdminView({ currentUserId }) {
+export default function AdminView({ currentUserId, onStartTour }) {
   const [subTab, setSubTab] = useState('users'); // 'users' | 'webhooks'
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
@@ -241,6 +242,18 @@ export default function AdminView({ currentUserId }) {
           POST {webhookUrl}
         </p>
       </div>
+
+      {/* Admin button to replay / test interactive onboarding tour anytime */}
+      {onStartTour && (
+        <button
+          type="button"
+          onClick={onStartTour}
+          className="w-full flex items-center justify-center gap-2 rounded-2xl border border-cyan-400/35 bg-gradient-to-r from-cyan-500/15 to-emerald-500/12 px-4 py-3 text-xs font-semibold text-cyan-200 active:scale-[0.98] transition"
+        >
+          <Sparkles className="h-4 w-4 text-cyan-300" />
+          Testar Tutorial Interativo
+        </button>
+      )}
 
       {message && (
         <div
