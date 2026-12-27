@@ -9,7 +9,11 @@ import {
   Lock,
   Info,
   Crown,
+  ExternalLink,
+  Sparkles,
 } from 'lucide-react';
+
+const CHECKOUT_URL = 'https://checkout.instaboost.com.br/checkout/voxtruth';
 
 function formatExpiration(user) {
   if (user.plan_period === 'lifetime' || !user.expires_at) {
@@ -77,6 +81,34 @@ export default function ProfileView({ user, analysesCount, installPrompt, onInst
           </div>
         </div>
       </div>
+
+      {/* Renewal / Lifetime Upgrade CTA for non-lifetime users */}
+      {user.role !== 'admin' && user.plan_period !== 'lifetime' && (
+        <div className="relative rounded-3xl border border-cyan-400/40 bg-gradient-to-br from-cyan-500/15 via-[#0b131f] to-emerald-500/12 p-4 space-y-3 overflow-hidden">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-500/20 border border-cyan-400/35 text-cyan-300">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-display text-sm font-bold text-white">
+                Renovar ou Migrar para Vitalício
+              </h3>
+              <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                Garanta acesso contínuo ou mude para o plano vitalício sem preocupações com vencimento.
+              </p>
+            </div>
+          </div>
+          <a
+            href={CHECKOUT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-3 text-xs font-bold text-slate-950 shadow-[0_6px_20px_-6px_rgba(0,240,255,0.5)] active:scale-[0.98] transition"
+          >
+            Ver Planos / Renovar Agora
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      )}
 
       {/* Account details */}
       <div className="panel-forensic rounded-3xl p-4 space-y-2.5 text-xs">

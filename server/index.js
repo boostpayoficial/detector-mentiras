@@ -8,6 +8,7 @@ import analysesRoutes from './routes/analyses.js';
 import adminRoutes from './routes/admin.js';
 import webhookRoutes from './routes/webhook.js';
 import notificationsRoutes from './routes/notifications.js';
+import baselinesRoutes from './routes/baselines.js';
 
 initDatabase();
 startPushScheduler();
@@ -40,6 +41,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/analyses', analysesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/baselines', baselinesRoutes);
 // Support both singular and plural webhook paths
 app.use('/api/webhook', webhookRoutes);
 app.use('/api/webhooks', webhookRoutes);

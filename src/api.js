@@ -124,4 +124,18 @@ export const api = {
       method: 'DELETE',
       body: JSON.stringify({ endpoint }),
     }),
+
+  // Voice calibration baselines (isolated per user)
+  listBaselines: () => request('/api/baselines'),
+
+  createBaseline: (payload) =>
+    request('/api/baselines', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteBaseline: (id) =>
+    request(`/api/baselines/${id}`, {
+      method: 'DELETE',
+    }),
 };

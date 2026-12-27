@@ -11,9 +11,12 @@ import {
   Loader2,
   KeyRound,
   Fingerprint,
+  ExternalLink,
 } from 'lucide-react';
 import Logo from './Logo.jsx';
 import { api } from '../api.js';
+
+const CHECKOUT_URL = 'https://checkout.instaboost.com.br/checkout/voxtruth';
 
 export default function LoginScreen({ onAuthenticated }) {
   // 'email' | 'password' | 'set_password'
@@ -27,11 +30,13 @@ export default function LoginScreen({ onAuthenticated }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [isExpired, setIsExpired] = useState(false);
 
   async function handleCheckEmail(e) {
     e.preventDefault();
     setError('');
     setInfo('');
+    setIsExpired(false);
     const trimmed = email.trim();
     if (!trimmed || !trimmed.includes('@')) {
       setError('Digite um endereço de e-mail válido.');
@@ -46,6 +51,7 @@ export default function LoginScreen({ onAuthenticated }) {
         return;
       }
       if (res.status === 'inactive') {
+        setIsExpired(true);
         setError(res.message || 'Sua assinatura está expirada ou inativa.');
         return;
       }
@@ -151,9 +157,22 @@ export default function LoginScreen({ onAuthenticated }) {
           </div>
 
           {error && (
-            <div className="relative mb-4 flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200 leading-relaxed">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
-              <span>{error}</span>
+            <div className="relative mb-4 space-y-2.5">
+              <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200 leading-relaxed">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+                <span>{error}</span>
+              </div>
+              {isExpired && (
+                <a
+                  href={CHECKOUT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-3 text-xs font-bold text-slate-950 active:scale-[0.98] transition"
+                >
+                  Renovar Assinatura Agora
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
             </div>
           )}
 

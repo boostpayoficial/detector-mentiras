@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ShieldCheck,
@@ -13,7 +13,13 @@ import {
   Brain,
   Info,
   Cpu,
+  Image as ImageIcon,
+  Play,
+  Pause,
+  Loader2,
+  SlidersHorizontal,
 } from 'lucide-react';
+import { shareOrDownloadCard } from '../utils/shareCard.js';
 
 function getVerdictTheme(lieProb) {
   if (lieProb >= 72) {
@@ -52,7 +58,7 @@ function getVerdictTheme(lieProb) {
   };
 }
 
-function TimelineChart({ timeline = [], color }) {
+function TimelineChart({ timeline = [], color, playProgress = null }) {
   if (!timeline.length) return null;
 
   const width = 320;
@@ -70,6 +76,10 @@ function TimelineChart({ timeline = [], color }) {
     .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
     .join(' ');
   const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${height - padY} L ${points[0].x.toFixed(1)} ${height - padY} Z`;
+
+  const playX = playProgress !== null
+    ? padX + Math.max(0, Math.min(1, playProgress)) * (width - padX * 2)
+    : null;
 
   return (
     <div className="rounded-2xl border border-slate-800/90 bg-[#05090e] p-3">
@@ -100,13 +110,44 @@ function TimelineChart({ timeline = [], color }) {
         })}
         <path d={areaPath} fill="url(#tensionArea)" />
         <path d={linePath} fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Peak tension markers (>= 68%) */}
+        {points.map((p, idx) =>
+          p.tension >= 68 ? (
+            <circle key={idx} cx={p.x} cy={p.y} r="3" fill="#ef4444" stroke="#05090e" strokeWidth="1" />
+          ) : null,
+        )}
+        {/* Live playhead while audio plays */}
+        {playX !== null && (
+          <line
+            x1={playX}
+            x2={playX}
+            y1={padY - 4}
+            y2={height - padY + 4}
+            stroke="#00f0ff"
+            strokeWidth="2"
+          />
+        )}
       </svg>
     </div>
   );
 }
 
-export default function ResultView({ analysis, onBack, onDelete }) {
+export default function ResultView({ analysis, audioUrl = null, onBack, onDelete }) {
   const [copied, setCopied] = useState(false);
+  const [generatingCard, setGeneratingCard] = useState(false);
+  const [cardDone, setCardDone] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [playProgress, setPlayProgress] = useState(null);
+  const audioRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
+  }, []);
+
   const theme = getVerdictTheme(analysis.lie_probability);
   const VerdictIcon = theme.icon;
 
@@ -117,6 +158,30 @@ export default function ResultView({ analysis, onBack, onDelete }) {
   const metrics = analysis.metrics || {};
   const emotions = Array.isArray(metrics.emotions) ? metrics.emotions : [];
   const isNeural = metrics.analysis_engine === 'hybrid_neural';
+  const baselineCmp = metrics.baseline_comparison || null;
+
+  async function handleCardShare() {
+    setGeneratingCard(true);
+    try {
+      await shareOrDownloadCard(analysis);
+      setCardDone(true);
+      setTimeout(() => setCardDone(false), 2400);
+    } finally {
+      setGeneratingCard(false);
+    }
+  }
+
+  function toggleAudio() {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) {
+      el.play().catch(() => {});
+      setPlaying(true);
+    } else {
+      el.pause();
+      setPlaying(false);
+    }
+  }
 
   async function handleShare() {
     const text = [
@@ -162,11 +227,27 @@ export default function ResultView({ analysis, onBack, onDelete }) {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleShare}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-medium text-cyan-200 active:scale-95 transition"
+            disabled={generatingCard}
+            onClick={handleCardShare}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-3 py-2 text-xs font-bold text-slate-950 active:scale-95 transition disabled:opacity-60"
           >
-            {copied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
-            {copied ? 'Copiado' : 'Compartilhar'}
+            {generatingCard ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : cardDone ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <ImageIcon className="h-3.5 w-3.5" />
+            )}
+            {cardDone ? 'Pronto!' : 'Card Stories'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShare}
+            className="inline-flex items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-2 text-cyan-200 active:scale-95 transition"
+            aria-label="Copiar texto"
+          >
+            {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
           </button>
 
           {onDelete && (
@@ -298,8 +379,75 @@ export default function ResultView({ analysis, onBack, onDelete }) {
         )}
       </div>
 
-      {/* Timeline Chart */}
-      <TimelineChart timeline={analysis.timeline} color={theme.color} />
+      {/* Baseline comparison card when user calibrated a voice */}
+      {baselineCmp && (
+        <div className="panel-forensic rounded-3xl p-4 space-y-2.5 border border-cyan-500/25">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-cyan-400" />
+            <h3 className="font-display text-sm font-semibold text-white">
+              Comparação com "{baselineCmp.label}"
+            </h3>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
+              <div className="text-slate-400 text-[10px]">Pitch</div>
+              <div className="font-mono-tabular font-bold text-white mt-0.5">
+                {baselineCmp.semitone_shift > 0 ? '+' : ''}{baselineCmp.semitone_shift} st
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
+              <div className="text-slate-400 text-[10px]">Tremor</div>
+              <div className="font-mono-tabular font-bold text-white mt-0.5">
+                {baselineCmp.tremor_delta > 0 ? '+' : ''}{baselineCmp.tremor_delta} pts
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
+              <div className="text-slate-400 text-[10px]">Tensão</div>
+              <div className="font-mono-tabular font-bold text-white mt-0.5">
+                {baselineCmp.tension_delta > 0 ? '+' : ''}{baselineCmp.tension_delta} pts
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Timeline Chart + Interactive Playback */}
+      <div className="space-y-2.5">
+        <TimelineChart timeline={analysis.timeline} color={theme.color} playProgress={playProgress} />
+        {audioUrl && (
+          <div className="panel-forensic rounded-2xl p-3 flex items-center gap-3">
+            <audio
+              ref={audioRef}
+              src={audioUrl}
+              onTimeUpdate={(e) => {
+                const el = e.currentTarget;
+                if (el.duration > 0) setPlayProgress(el.currentTime / el.duration);
+              }}
+              onEnded={() => {
+                setPlaying(false);
+                setPlayProgress(null);
+              }}
+            />
+            <button
+              type="button"
+              onClick={toggleAudio}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 active:scale-95 transition"
+              aria-label={playing ? 'Pausar áudio' : 'Reproduzir áudio'}
+            >
+              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ml-0.5" />}
+            </button>
+            <div className="flex-1 min-w-0">
+              <div className="text-xs font-semibold text-white">Ouvir áudio com marcadores</div>
+              <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden mt-1.5">
+                <div
+                  className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-100"
+                  style={{ width: `${Math.round((playProgress || 0) * 100)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Per-window neural emotional breakdown (when audio has multiple segments) */}
       {Array.isArray(metrics.neural_windows) && metrics.neural_windows.length > 1 && (

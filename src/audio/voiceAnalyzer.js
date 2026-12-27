@@ -505,7 +505,7 @@ export function analyzePcmSignal(samples, sampleRate, sourceType = 'microphone')
  * Wav2Vec2 SUPERB Speech Emotion Recognition neural model (REQUIRED — no fallback).
  */
 async function fuseWithNeuralEmotion(dspReport, samples, sampleRate, options = {}) {
-  const { onProgress = null } = options;
+  const { onProgress = null, baseline = null } = options;
 
   const neural = await classifyEmotionFromPcm(samples, sampleRate, onProgress);
   const {
@@ -573,11 +573,53 @@ async function fuseWithNeuralEmotion(dspReport, samples, sampleRate, options = {
       })
     : dspReport.timeline;
 
+  // Optional calibration comparison against the user's saved neutral voice baseline
+  let baselineComparison = null;
+  let baselineInsight = null;
+  let finalTension = fusedTension;
+  let finalLieProb = fusedLieProb;
+
+  if (baseline && baseline.pitch_mean_hz > 0) {
+    const pitchMean = dspReport.metrics?.pitch_mean_hz || baseline.pitch_mean_hz;
+    const semitoneShift = Number((12 * Math.log2(Math.max(50, pitchMean) / Math.max(50, baseline.pitch_mean_hz))).toFixed(2));
+    const jitterDelta = Number(((dspReport.metrics?.jitter_pct || 0) - (baseline.jitter_pct || 0)).toFixed(2));
+    const tremorDelta = Math.round((dspReport.metrics?.micro_tremor || 0) - (baseline.micro_tremor || 0));
+    const tensionDelta = Math.round(fusedTension - (baseline.tension_score || 0));
+
+    baselineComparison = {
+      label: baseline.label,
+      semitone_shift: semitoneShift,
+      jitter_delta: jitterDelta,
+      tremor_delta: tremorDelta,
+      tension_delta: tensionDelta,
+    };
+
+    // Subtle relative calibration boost/relief compared to this person's own normal voice
+    const relAdjust = clamp(
+      Math.max(0, Math.abs(semitoneShift) - 0.8) * 2.2 +
+        jitterDelta * 1.4 +
+        tremorDelta * 0.14,
+      -8,
+      12,
+    );
+    finalTension = Math.round(clamp(fusedTension + relAdjust * 0.6, 8, 96));
+    finalLieProb = Math.round(clamp(fusedLieProb + relAdjust, 6, 94));
+
+    const shiftDir = semitoneShift > 0.3 ? 'mais agudo' : semitoneShift < -0.3 ? 'mais grave' : 'estável';
+    baselineInsight = `Comparado à linha de base "${baseline.label}": pitch ${shiftDir} (${semitoneShift > 0 ? '+' : ''}${semitoneShift} semitons) e tensão ${tensionDelta >= 0 ? '+' : ''}${tensionDelta} pts.`;
+  }
+
+  const finalTruthProb = 100 - finalLieProb;
+  if (finalLieProb >= 72) verdict = 'PROVÁVEL MENTIRA';
+  else if (finalLieProb >= 56) verdict = 'INCONSISTÊNCIA ELEVADA';
+  else if (finalLieProb >= 40) verdict = 'INDÍCIO DE TENSÃO';
+  else verdict = 'VERDADE PROVÁVEL';
+
   return {
     ...dspReport,
-    tension_score: fusedTension,
-    truth_probability: fusedTruthProb,
-    lie_probability: fusedLieProb,
+    tension_score: finalTension,
+    truth_probability: finalTruthProb,
+    lie_probability: finalLieProb,
     verdict,
     emotion: neural.dominantLabel,
     metrics: {
@@ -587,10 +629,15 @@ async function fuseWithNeuralEmotion(dspReport, samples, sampleRate, options = {
       neural_confidence: neural.confidence,
       neural_stress_score: Math.round(neuralStress),
       neural_windows: neural.windows || [],
+      baseline_comparison: baselineComparison,
       emotions: neural.emotions,
     },
     timeline: enhancedTimeline,
-    insights: [neuralInsight, ...(dspReport.insights || [])],
+    insights: [
+      ...(baselineInsight ? [baselineInsight] : []),
+      neuralInsight,
+      ...(dspReport.insights || []),
+    ],
   };
 }
 
@@ -776,10 +823,14 @@ export async function startRealtimeCapture(onTelemetry) {
         offset += chunk.length;
       }
       const dspReport = analyzePcmSignal(merged, sampleRate, 'microphone');
-      return await fuseWithNeuralEmotion(dspReport, merged, sampleRate, options);
+      const finalReport = await fuseWithNeuralEmotion(dspReport, merged, sampleRate, options);
+      finalReport._audioBlob = blob;
+      return finalReport;
     }
 
-    return analyzeAudioBlob(blob, options);
+    const blobReport = await analyzeAudioBlob(blob, options);
+    blobReport._audioBlob = blob;
+    return blobReport;
   }
 
   return { analyser, stop };

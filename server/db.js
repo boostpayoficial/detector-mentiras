@@ -124,6 +124,23 @@ export function initDatabase() {
     );
 
     CREATE INDEX IF NOT EXISTS idx_push_subs_user_id ON push_subscriptions(user_id);
+
+    CREATE TABLE IF NOT EXISTS voice_baselines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      label TEXT NOT NULL,
+      pitch_mean_hz REAL NOT NULL DEFAULT 0,
+      jitter_pct REAL NOT NULL DEFAULT 0,
+      shimmer_pct REAL NOT NULL DEFAULT 0,
+      hnr_db REAL NOT NULL DEFAULT 0,
+      micro_tremor REAL NOT NULL DEFAULT 0,
+      pause_ratio_pct REAL NOT NULL DEFAULT 0,
+      tension_score REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_voice_baselines_user_id ON voice_baselines(user_id);
   `);
 
   // Periodically prune expired sessions at startup

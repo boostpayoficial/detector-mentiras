@@ -7,8 +7,11 @@ import {
   Clock,
   Inbox,
   RefreshCw,
+  GitCompareArrows,
+  Check,
 } from 'lucide-react';
 import ResultView from './ResultView.jsx';
+import CompareModal from './CompareModal.jsx';
 
 function formatDate(iso) {
   if (!iso) return '';
@@ -35,6 +38,9 @@ function getBadgeStyle(lieProb) {
 export default function HistoryView({ items, loading, onRefresh, onDelete }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareIds, setCompareIds] = useState([]);
+  const [showCompare, setShowCompare] = useState(false);
 
   if (selected) {
     return (
@@ -48,6 +54,25 @@ export default function HistoryView({ items, loading, onRefresh, onDelete }) {
       />
     );
   }
+
+  function handleItemTap(item) {
+    if (!compareMode) {
+      setSelected(item);
+      return;
+    }
+    setCompareIds((prev) => {
+      if (prev.includes(item.id)) return prev.filter((id) => id !== item.id);
+      if (prev.length >= 2) return [prev[1], item.id];
+      const next = [...prev, item.id];
+      if (next.length === 2) {
+        setShowCompare(true);
+      }
+      return next;
+    });
+  }
+
+  const compareFirst = items.find((i) => i.id === compareIds[0]);
+  const compareSecond = items.find((i) => i.id === compareIds[1]);
 
   const filtered = items.filter((item) => {
     if (!query.trim()) return true;
@@ -82,6 +107,32 @@ export default function HistoryView({ items, loading, onRefresh, onDelete }) {
         </button>
       </div>
 
+      {items.length >= 2 && (
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setCompareMode((v) => !v);
+              setCompareIds([]);
+              setShowCompare(false);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              compareMode
+                ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
+                : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:text-white'
+            }`}
+          >
+            <GitCompareArrows className="h-3.5 w-3.5" />
+            {compareMode ? 'Cancelar comparação' : 'Comparar 2 áudios'}
+          </button>
+          {compareMode && (
+            <span className="text-[11px] font-mono-tabular text-cyan-300">
+              {compareIds.length}/2 selecionados
+            </span>
+          )}
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <div className="panel-forensic rounded-3xl p-8 text-center flex flex-col items-center gap-2.5">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-slate-800 text-slate-500">
@@ -96,47 +147,72 @@ export default function HistoryView({ items, loading, onRefresh, onDelete }) {
         </div>
       ) : (
         <div className="space-y-2.5">
-          {filtered.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSelected(item)}
-              className="w-full text-left panel-forensic rounded-2xl p-3.5 flex items-center gap-3 active:scale-[0.99] transition"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-slate-950/80 text-cyan-400">
-                {item.source_type === 'upload' ? (
-                  <Upload className="h-4.5 w-4.5" />
-                ) : (
-                  <Mic className="h-4.5 w-4.5" />
-                )}
-              </div>
+          {filtered.map((item) => {
+            const isPicked = compareMode && compareIds.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleItemTap(item)}
+                className={`w-full text-left panel-forensic rounded-2xl p-3.5 flex items-center gap-3 active:scale-[0.99] transition ${
+                  isPicked ? 'ring-2 ring-cyan-400/70' : ''
+                }`}
+              >
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
+                    isPicked
+                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                      : 'border-slate-800 bg-slate-950/80 text-cyan-400'
+                  }`}
+                >
+                  {isPicked ? (
+                    <Check className="h-5 w-5" />
+                  ) : item.source_type === 'upload' ? (
+                    <Upload className="h-4.5 w-4.5" />
+                  ) : (
+                    <Mic className="h-4.5 w-4.5" />
+                  )}
+                </div>
 
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-white truncate">
-                    {item.title}
-                  </p>
-                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-mono-tabular font-semibold ${getBadgeStyle(item.lie_probability)}`}>
-                    {item.lie_probability}%
-                  </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-white truncate">
+                      {item.title}
+                    </p>
+                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-mono-tabular font-semibold ${getBadgeStyle(item.lie_probability)}`}>
+                      {item.lie_probability}%
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1">
+                    <span className="truncate">{item.verdict}</span>
+                    <span>·</span>
+                    <span className="text-cyan-300/90 shrink-0">{item.emotion}</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px] font-mono-tabular text-slate-500 mt-1">
+                    <Clock className="h-3 w-3" />
+                    <span>{formatDate(item.created_at)}</span>
+                    <span className="mx-1">·</span>
+                    <span>{Number(item.duration_sec || 0).toFixed(1)}s</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1">
-                  <span className="truncate">{item.verdict}</span>
-                  <span>·</span>
-                  <span className="text-cyan-300/90 shrink-0">{item.emotion}</span>
-                </div>
-                <div className="flex items-center gap-1 text-[10px] font-mono-tabular text-slate-500 mt-1">
-                  <Clock className="h-3 w-3" />
-                  <span>{formatDate(item.created_at)}</span>
-                  <span className="mx-1">·</span>
-                  <span>{Number(item.duration_sec || 0).toFixed(1)}s</span>
-                </div>
-              </div>
 
-              <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" />
-            </button>
-          ))}
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" />
+              </button>
+            );
+          })}
         </div>
+      )}
+
+      {showCompare && compareFirst && compareSecond && (
+        <CompareModal
+          first={compareFirst}
+          second={compareSecond}
+          onClose={() => {
+            setShowCompare(false);
+            setCompareMode(false);
+            setCompareIds([]);
+          }}
+        />
       )}
     </div>
   );
