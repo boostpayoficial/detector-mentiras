@@ -107,4 +107,21 @@ export const api = {
     }),
 
   adminWebhooks: () => request('/api/admin/webhooks'),
+
+  // Web Push notifications (periodic reminders for non-lifetime users)
+  getVapidPublicKey: () => request('/api/notifications/vapid-public-key'),
+
+  getPushStatus: () => request('/api/notifications/status'),
+
+  subscribePush: (subscription) =>
+    request('/api/notifications/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ subscription }),
+    }),
+
+  unsubscribePush: (endpoint) =>
+    request('/api/notifications/subscribe', {
+      method: 'DELETE',
+      body: JSON.stringify({ endpoint }),
+    }),
 };

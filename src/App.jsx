@@ -10,6 +10,7 @@ import ProfileView from './components/ProfileView.jsx';
 import AdminView from './components/AdminView.jsx';
 import InstallPwaBanner from './components/InstallPwaBanner.jsx';
 import InstallGateScreen from './components/InstallGateScreen.jsx';
+import NotificationBanner, { subscribeDeviceToPush } from './components/NotificationBanner.jsx';
 
 export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
@@ -19,6 +20,7 @@ export default function App() {
   const [loadingAnalyses, setLoadingAnalyses] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installDismissed, setInstallDismissed] = useState(false);
+  const [showNotifBanner, setShowNotifBanner] = useState(false);
 
   const isStandalone =
     typeof window !== 'undefined' &&
@@ -76,13 +78,36 @@ export default function App() {
   }, []);
 
   // Always fetch fresh isolated history whenever the authenticated user changes
+  // and check Web Push notification prompt eligibility for non-lifetime subscribers
   useEffect(() => {
     if (user?.id) {
       loadAnalyses();
+
+      const eligibleForReminders = user.role !== 'admin' && user.plan_period !== 'lifetime';
+      const supportsPush =
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        'serviceWorker' in navigator &&
+        'PushManager' in window;
+
+      if (eligibleForReminders && supportsPush) {
+        if (Notification.permission === 'granted') {
+          // Silently ensure this device subscription is registered for the current account
+          subscribeDeviceToPush().catch(() => {});
+          setShowNotifBanner(false);
+        } else if (Notification.permission === 'default') {
+          setShowNotifBanner(true);
+        } else {
+          setShowNotifBanner(false);
+        }
+      } else {
+        setShowNotifBanner(false);
+      }
     } else {
       setAnalyses([]);
+      setShowNotifBanner(false);
     }
-  }, [user?.id, loadAnalyses]);
+  }, [user?.id, user?.role, user?.plan_period, loadAnalyses]);
 
   async function handleLogout() {
     try {
@@ -95,6 +120,7 @@ export default function App() {
     setAnalyses([]);
     setActiveTab('scanner');
     setInstallDismissed(false);
+    setShowNotifBanner(false);
   }
 
   async function handleInstallPwa() {
@@ -198,6 +224,13 @@ export default function App() {
             isIos={isIos}
             onInstall={handleInstallPwa}
             onDismiss={() => setInstallDismissed(true)}
+          />
+        )}
+
+        {showNotifBanner && (
+          <NotificationBanner
+            onSubscribed={() => setShowNotifBanner(false)}
+            onDismiss={() => setShowNotifBanner(false)}
           />
         )}
 

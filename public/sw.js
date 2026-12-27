@@ -61,3 +61,52 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// Web Push periodic reminders
+self.addEventListener('push', (event) => {
+  let data = {
+    title: 'VoxTruth',
+    body: 'Recebeu algum áudio suspeito hoje? Abra o app para analisar.',
+    url: '/',
+    tag: 'voxtruth-reminder',
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      data = { ...data, ...parsed };
+    } catch {
+      data.body = event.data.text() || data.body;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: '/logo.webp',
+      badge: '/logo.webp',
+      tag: data.tag,
+      renotify: false,
+      vibrate: [120, 60, 120],
+      data: { url: data.url || '/' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.includes(self.location.origin) && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    }),
+  );
+});

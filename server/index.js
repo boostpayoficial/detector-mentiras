@@ -2,12 +2,15 @@ import path from 'node:path';
 import fs from 'node:fs';
 import express from 'express';
 import { initDatabase } from './db.js';
+import { startPushScheduler } from './push.js';
 import authRoutes from './routes/auth.js';
 import analysesRoutes from './routes/analyses.js';
 import adminRoutes from './routes/admin.js';
 import webhookRoutes from './routes/webhook.js';
+import notificationsRoutes from './routes/notifications.js';
 
 initDatabase();
+startPushScheduler();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 80;
@@ -36,6 +39,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/analyses', analysesRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationsRoutes);
 // Support both singular and plural webhook paths
 app.use('/api/webhook', webhookRoutes);
 app.use('/api/webhooks', webhookRoutes);
