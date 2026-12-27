@@ -1,6 +1,9 @@
-import webpush from 'web-push';
+import { createRequire } from 'node:module';
 import { db } from './db.js';
 import { isSubscriptionActive } from './subscription.js';
+
+const require = createRequire(import.meta.url);
+const webpush = require('web-push');
 
 const SCHEDULE_SLOTS = [
   { hour: 10, key: '10' },
