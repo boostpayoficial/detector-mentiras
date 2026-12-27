@@ -9,6 +9,7 @@ import HistoryView from './components/HistoryView.jsx';
 import ProfileView from './components/ProfileView.jsx';
 import AdminView from './components/AdminView.jsx';
 import InstallPwaBanner from './components/InstallPwaBanner.jsx';
+import InstallGateScreen from './components/InstallGateScreen.jsx';
 
 export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
@@ -26,6 +27,10 @@ export default function App() {
   const isIos =
     typeof navigator !== 'undefined' &&
     /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isAndroid =
+    typeof navigator !== 'undefined' &&
+    /Android/i.test(navigator.userAgent);
+  const isMobile = isIos || isAndroid;
 
   // Capture PWA beforeinstallprompt for native install UX
   useEffect(() => {
@@ -124,6 +129,17 @@ export default function App() {
   }
 
   if (!user) {
+    // Mandatory PWA installation on BOTH iOS and Android before unlocking login
+    if (isMobile && !isStandalone) {
+      return (
+        <InstallGateScreen
+          installPrompt={installPrompt}
+          isIos={isIos}
+          onInstall={handleInstallPwa}
+        />
+      );
+    }
+
     return (
       <LoginScreen
         onAuthenticated={(loggedUser) => {
