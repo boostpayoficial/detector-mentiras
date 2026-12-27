@@ -19,6 +19,7 @@ export default function MobileNav({ activeTab, onChange, isAdmin }) {
             <button
               key={item.id}
               type="button"
+              data-tour={`nav-${item.id}`}
               onClick={() => onChange(item.id)}
               className={`relative flex flex-1 flex-col items-center gap-1 py-1.5 rounded-2xl transition active:scale-95 ${
                 active ? 'text-cyan-300' : 'text-slate-500 hover:text-slate-300'

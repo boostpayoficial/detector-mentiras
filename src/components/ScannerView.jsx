@@ -330,7 +330,10 @@ export default function ScannerView({ onSaved }) {
       )}
 
       {/* 3-way mode selector */}
-      <div className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-800/90 bg-slate-950/80 p-1">
+      <div
+        data-tour="mode-switch"
+        className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-800/90 bg-slate-950/80 p-1"
+      >
         <button
           type="button"
           disabled={recording || processing}
@@ -373,7 +376,10 @@ export default function ScannerView({ onSaved }) {
       </div>
 
       {/* Voice Baseline Calibration Selector */}
-      <div className="flex items-center gap-2 rounded-2xl border border-slate-800/85 bg-slate-950/65 px-3 py-2">
+      <div
+        data-tour="baseline-bar"
+        className="flex items-center gap-2 rounded-2xl border border-slate-800/85 bg-slate-950/65 px-3 py-2"
+      >
         <SlidersHorizontal className="h-4 w-4 text-cyan-400 shrink-0" />
         <select
           value={selectedBaselineId}

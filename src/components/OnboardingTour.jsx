@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,28 +13,28 @@ import {
 } from 'lucide-react';
 
 function buildSteps(isAdmin) {
-  const steps = [
+  return [
     {
       tab: 'scanner',
-      position: 'center',
+      target: null,
       icon: Sparkles,
       badge: 'Boas-vindas',
       title: 'Bem-vindo ao VoxTruth!',
       description:
-        'Em menos de 30 segundos, veja como usar o detector vocal com IA neural (Wav2Vec2 SER) e análise acústica eGeMAPS direto no seu celular.',
+        'Em menos de 30 segundos, veja onde ficam as principais funções do detector vocal com IA neural (Wav2Vec2 SER) e análise acústica eGeMAPS.',
     },
     {
       tab: 'scanner',
-      position: 'bottom',
+      target: '[data-tour="mode-switch"]',
       icon: AudioWaveform,
-      badge: 'Aba Scanner',
+      badge: 'Modos de Análise',
       title: 'Gravar, WhatsApp ou Sessão P&R',
       description:
         'Grave a voz ao vivo, envie qualquer áudio do WhatsApp (.ogg, .mp3, .m4a) ou abra a Sessão P&R para fazer perguntas em sequência e gerar o ranking de tensão.',
     },
     {
       tab: 'scanner',
-      position: 'center',
+      target: '[data-tour="baseline-bar"]',
       icon: SlidersHorizontal,
       badge: 'Dica de Precisão',
       title: 'Calibração de Voz (5s)',
@@ -43,76 +43,146 @@ function buildSteps(isAdmin) {
     },
     {
       tab: 'history',
-      position: 'bottom',
+      target: '[data-tour="nav-history"]',
       icon: History,
-      badge: 'Aba Histórico',
+      badge: 'Menu Histórico',
       title: 'Histórico Privado & Comparador',
       description:
-        'Todas as suas análises ficam isoladas apenas na sua conta. Use o botão "Comparar 2 áudios" para ver duas gravações lado a lado e também gere Cards para Stories.',
+        'Todas as suas análises ficam isoladas na sua conta. Use "Comparar 2 áudios" para analisar lado a lado e gere Cards prontos para Stories.',
     },
     ...(isAdmin
       ? [
           {
             tab: 'admin',
-            position: 'bottom',
+            target: '[data-tour="nav-admin"]',
             icon: Shield,
-            badge: 'Aba Admin',
+            badge: 'Menu Admin',
             title: 'Painel de Administração',
             description:
-              'Aqui você gerencia todos os assinantes, edita planos/vencimentos, redefine senhas, acompanha logs do webhook e pode testar este tutorial quando quiser.',
+              'Aqui você gerencia todos os assinantes, edita planos/vencimentos, redefine senhas, acompanha webhooks e pode testar este tutorial quando quiser.',
           },
         ]
       : []),
     {
       tab: 'profile',
-      position: 'bottom',
+      target: '[data-tour="nav-profile"]',
       icon: User,
-      badge: 'Aba Perfil',
+      badge: 'Menu Perfil',
       title: 'Sua Assinatura & Conta',
       description:
         'Confira seu plano ativo, vencimento, status da conta e opções para renovar ou migrar para o plano Vitalício. Tudo pronto para começar!',
     },
   ];
-  return steps;
 }
 
 export default function OnboardingTour({ isAdmin, onNavigateTab, onFinish }) {
   const steps = buildSteps(isAdmin);
   const [stepIndex, setStepIndex] = useState(0);
+  const [rect, setRect] = useState(null);
+
   const current = steps[stepIndex];
   const Icon = current.icon;
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === steps.length - 1;
 
+  const measureTarget = useCallback(() => {
+    if (!current?.target) {
+      setRect(null);
+      return;
+    }
+    const el = document.querySelector(current.target);
+    if (!el) {
+      setRect(null);
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    const pad = 6;
+    setRect({
+      top: Math.max(4, r.top - pad),
+      left: Math.max(4, r.left - pad),
+      width: Math.min(window.innerWidth - 8, r.width + pad * 2),
+      height: r.height + pad * 2,
+      centerY: r.top + r.height / 2,
+    });
+  }, [current?.target]);
+
   useEffect(() => {
     if (onNavigateTab && current?.tab) {
       onNavigateTab(current.tab);
     }
-  }, [current?.tab, onNavigateTab]);
+
+    // Wait briefly for the newly switched tab to render before measuring target
+    const t1 = setTimeout(() => {
+      if (current?.target) {
+        const el = document.querySelector(current.target);
+        if (el && !current.target.includes('nav-')) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+      measureTarget();
+    }, 90);
+    const t2 = setTimeout(measureTarget, 320);
+
+    window.addEventListener('resize', measureTarget);
+    window.addEventListener('scroll', measureTarget, true);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener('resize', measureTarget);
+      window.removeEventListener('scroll', measureTarget, true);
+    };
+  }, [current?.tab, current?.target, onNavigateTab, measureTarget]);
 
   function handleNext() {
-    if (isLast) {
-      onFinish();
-    } else {
-      setStepIndex((i) => Math.min(steps.length - 1, i + 1));
-    }
+    if (isLast) onFinish();
+    else setStepIndex((i) => Math.min(steps.length - 1, i + 1));
   }
 
   function handlePrev() {
     setStepIndex((i) => Math.max(0, i - 1));
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/58 backdrop-blur-[2px] px-4 pb-24 safe-bottom">
-      <div
-        className={`w-full max-w-md mx-auto ${
-          current.position === 'center' ? 'my-auto' : 'mb-2'
-        }`}
-      >
-        <div className="relative rounded-3xl border border-cyan-400/45 bg-[#0a121d]/97 p-5 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.9),0_0_32px_-10px_rgba(0,240,255,0.45)] space-y-4 overflow-hidden">
-          <div className="scanline-overlay absolute inset-0 opacity-25" />
+  // Decide card placement so it NEVER covers the highlighted element
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const targetInBottomHalf = rect ? rect.centerY > vh * 0.52 : false;
 
-          {/* Header */}
+  const cardStyle = !rect
+    ? { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }
+    : targetInBottomHalf
+      ? { bottom: `${Math.max(20, vh - rect.top + 16)}px`, left: '50%', transform: 'translateX(-50%)' }
+      : { top: `${Math.min(vh - 280, rect.top + rect.height + 16)}px`, left: '50%', transform: 'translateX(-50%)' };
+
+  return (
+    <div className="fixed inset-0 z-50">
+      {/* Real dark backdrop without blurring the highlighted target */}
+      {!rect && (
+        <div className="absolute inset-0 bg-[#02060c]/78 transition-opacity duration-200" />
+      )}
+
+      {/* Glowing spotlight cutout around the active UI element */}
+      {rect && (
+        <div
+          className="fixed rounded-2xl pointer-events-none transition-all duration-300 ease-out"
+          style={{
+            top: `${rect.top}px`,
+            left: `${rect.left}px`,
+            width: `${rect.width}px`,
+            height: `${rect.height}px`,
+            border: '2px solid rgba(0, 240, 255, 0.9)',
+            boxShadow:
+              '0 0 0 9999px rgba(2, 6, 12, 0.78), 0 0 24px rgba(0, 240, 255, 0.55), inset 0 0 12px rgba(0, 240, 255, 0.18)',
+          }}
+        />
+      )}
+
+      {/* Tooltip card positioned cleanly away from the spotlight */}
+      <div
+        className="fixed z-10 w-[calc(100%-2rem)] max-w-md transition-all duration-300 ease-out"
+        style={cardStyle}
+      >
+        <div className="relative rounded-3xl border border-cyan-400/50 bg-[#0a121d] p-5 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.92),0_0_32px_-10px_rgba(0,240,255,0.45)] space-y-4 overflow-hidden">
+          <div className="scanline-overlay absolute inset-0 opacity-20" />
+
           <div className="relative flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500/25 to-emerald-500/20 border border-cyan-400/40 text-cyan-200">
@@ -138,12 +208,10 @@ export default function OnboardingTour({ isAdmin, onNavigateTab, onFinish }) {
             </button>
           </div>
 
-          {/* Body */}
           <p className="relative text-xs text-slate-300 leading-relaxed">
             {current.description}
           </p>
 
-          {/* Progress dots */}
           <div className="relative flex items-center justify-center gap-1.5 pt-0.5">
             {steps.map((_, idx) => (
               <button
@@ -160,7 +228,6 @@ export default function OnboardingTour({ isAdmin, onNavigateTab, onFinish }) {
             ))}
           </div>
 
-          {/* Actions */}
           <div className="relative flex items-center gap-2 pt-1">
             {!isFirst ? (
               <button
@@ -200,13 +267,6 @@ export default function OnboardingTour({ isAdmin, onNavigateTab, onFinish }) {
             </button>
           </div>
         </div>
-
-        {/* Downward pointer toward bottom nav bar on menu steps */}
-        {current.position === 'bottom' && (
-          <div className="flex justify-center pt-2">
-            <div className="h-3 w-3 rotate-45 border-r-2 border-b-2 border-cyan-400/70 bg-[#0a121d]" />
-          </div>
-        )}
       </div>
     </div>
   );
