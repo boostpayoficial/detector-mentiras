@@ -1,4 +1,5 @@
 export const PLAN_PERIODS = {
+  trial_1d: { label: 'Teste (1 dia)', months: null, days: 1 },
   monthly: { label: 'Mensal', months: 1 },
   quarterly: { label: 'Trimestral', months: 3 },
   annual: { label: 'Anual', months: 12 },
@@ -14,6 +15,9 @@ export function normalizePeriod(raw) {
   const v = raw.trim().toLowerCase();
   if (!v) return 'lifetime';
 
+  if (['trial_1d', 'trial', 'teste', 'teste_1d', 'teste (1 dia)', '1d', '1_day', 'daily'].includes(v)) {
+    return 'trial_1d';
+  }
   if (['monthly', 'mensal', 'month', 'mes', 'mês'].includes(v)) return 'monthly';
   if (['quarterly', 'trimestral', 'quarter', 'trimester'].includes(v)) return 'quarterly';
   if (['annual', 'yearly', 'anual', 'year', 'ano'].includes(v)) return 'annual';
@@ -72,12 +76,20 @@ export function addMonthsSameDay(baseDate, monthsToAdd) {
   return new Date(Date.UTC(targetYear, targetMonth, clampedDay, hours, minutes, seconds));
 }
 
-export function calculateExpirationIso(period, startDateInput = null) {
+export function calculateExpirationIso(period, startDateInput = null, durationDaysOverride = null) {
   const normalized = normalizePeriod(period);
   const meta = PLAN_PERIODS[normalized];
-  if (!meta || meta.months === null) return null;
+  if (!meta) return null;
 
   const base = parseFlexibleDate(startDateInput);
+  if (meta.days) {
+    const days = Number.isFinite(Number(durationDaysOverride)) && Number(durationDaysOverride) > 0
+      ? Number(durationDaysOverride)
+      : meta.days;
+    return new Date(base.getTime() + days * 86400 * 1000).toISOString();
+  }
+  if (meta.months === null) return null;
+
   return addMonthsSameDay(base, meta.months).toISOString();
 }
 

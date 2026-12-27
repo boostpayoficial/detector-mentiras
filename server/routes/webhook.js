@@ -89,10 +89,13 @@ router.post('/checkout', (req, res) => {
 
   const sub = payload.subscription && typeof payload.subscription === 'object' ? payload.subscription : null;
 
-  // Determine subscription period: if absent/empty, register as 'lifetime'
-  const rawPeriod = payload.subscription_period || sub?.period || '';
+  // Determine subscription period: support trial_1d (is_trial: true), monthly, quarterly, annual;
+  // if absent/empty, register as 'lifetime'
+  const isTrialFlag = Boolean(sub?.is_trial || payload.is_trial);
+  const rawPeriod = payload.subscription_period || sub?.period || (isTrialFlag ? 'trial_1d' : '');
   const planPeriod = normalizePeriod(rawPeriod);
   const planLabel = sub?.period_label ? String(sub.period_label).trim() : getPlanLabel(planPeriod);
+  const durationDays = Number(sub?.duration_days || payload.duration_days || 0) || null;
 
   const productName = Array.isArray(payload.products) && payload.products[0]?.name
     ? String(payload.products[0].name).trim().slice(0, 80)
@@ -135,10 +138,10 @@ router.post('/checkout', (req, res) => {
     return res.json({ ok: true, action: 'ignored', email, event, status });
   }
 
-  // Compute start and same-day-of-month expiration date
+  // Compute start and expiration date (1 day for trial_1d, same-day-of-month for monthly/quarterly/annual)
   const startRaw = sub?.current_period_start || payload.timestamp || payload.created_at || new Date().toISOString();
   const startIso = parseFlexibleDate(startRaw).toISOString();
-  const expiresAt = planPeriod === 'lifetime' ? null : calculateExpirationIso(planPeriod, startIso);
+  const expiresAt = planPeriod === 'lifetime' ? null : calculateExpirationIso(planPeriod, startIso, durationDays);
 
   const existing = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
 

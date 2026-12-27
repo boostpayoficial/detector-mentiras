@@ -19,6 +19,7 @@ import {
 import { api } from '../api.js';
 
 const PLAN_OPTIONS = [
+  { value: 'trial_1d', label: 'Teste (1 dia)' },
   { value: 'monthly', label: 'Mensal' },
   { value: 'quarterly', label: 'Trimestral' },
   { value: 'annual', label: 'Anual' },
