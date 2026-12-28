@@ -272,38 +272,6 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
         </div>
       </div>
 
-      {/* Wrapper that blurs actual results & displays Paywall overlay in demo mirror mode */}
-      <div className="relative">
-        {demoMode && (
-          <div className="sticky top-24 z-30 mb-[-260px] px-2 pt-8">
-            <div className="rounded-3xl border border-cyan-400/55 bg-[#07101b]/94 backdrop-blur-md p-5 text-center shadow-[0_24px_70px_-10px_rgba(0,0,0,0.95),0_0_40px_-10px_rgba(0,240,255,0.5)] space-y-3">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-300">
-                <Lock className="h-6 w-6" />
-              </div>
-              <div>
-                <h3 className="font-display text-lg font-bold text-white">
-                  Resultado Bloqueado
-                </h3>
-                <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                  Sua análise está pronta! Assine o <strong className="text-cyan-200">VoxTruth</strong> para revelar a probabilidade de verdade ou mentira, o estado emocional e todos os detalhes.
-                </p>
-              </div>
-              <a
-                href={checkoutUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-3.5 text-sm font-bold text-slate-950 shadow-[0_8px_28px_-6px_rgba(0,240,255,0.6)] active:scale-[0.98] transition"
-              >
-                <Sparkles className="h-4 w-4" />
-                Assinar e Ver Resultado
-                <ExternalLink className="h-4 w-4" />
-              </a>
-            </div>
-          </div>
-        )}
-
-        <div className={`space-y-4 ${demoMode ? 'blur-md select-none pointer-events-none opacity-75' : ''}`}>
-
       {/* Hero Verdict Card */}
       <div className="panel-forensic rounded-3xl p-5 relative overflow-hidden">
         <div className="scanline-overlay absolute inset-0 opacity-30" />
@@ -328,8 +296,8 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
             {analysis.title}
           </h2>
 
-          {/* Radial probability ring */}
-          <div className="relative h-36 w-36 flex items-center justify-center mb-4">
+          {/* Radial probability ring (value blurred in demoMode) */}
+          <div className={`relative h-36 w-36 flex items-center justify-center mb-4 ${demoMode ? 'blur-md select-none pointer-events-none' : ''}`}>
             <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
               <circle
                 cx="70"
@@ -361,13 +329,13 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
             </div>
           </div>
 
-          <div className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-mono-tabular font-semibold tracking-wider mb-4 ${theme.badgeClass}`}>
+          <div className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-mono-tabular font-semibold tracking-wider mb-4 ${theme.badgeClass} ${demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}`}>
             <VerdictIcon className="h-3.5 w-3.5" />
             {analysis.verdict}
           </div>
 
           {/* Truth vs Lie Split Bar */}
-          <div className="w-full space-y-1.5">
+          <div className={`w-full space-y-1.5 ${demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}`}>
             <div className="flex justify-between text-[11px] font-mono-tabular">
               <span className="text-emerald-400">Verdade: {analysis.truth_probability}%</span>
               <span className="text-rose-400">Inconsistência: {analysis.lie_probability}%</span>
@@ -383,6 +351,25 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
               />
             </div>
           </div>
+
+          {demoMode && (
+            <div className="w-full mt-4 pt-4 border-t border-slate-800/80 space-y-2">
+              <p className="text-xs text-slate-300 leading-relaxed flex items-center justify-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                <span>Assine o <strong className="text-cyan-200">VoxTruth</strong> para ver o resultado completo</span>
+              </p>
+              <a
+                href={checkoutUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-3 text-xs font-bold text-slate-950 shadow-[0_6px_20px_-6px_rgba(0,240,255,0.5)] active:scale-[0.98] transition"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Desbloquear Resultado Agora
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          )}
         </div>
       </div>
 
@@ -395,13 +382,13 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
               Estado Emocional Detectado
             </h3>
           </div>
-          <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-200">
+          <span className={`rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-200 ${demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}`}>
             {analysis.emotion}
           </span>
         </div>
 
         {emotions.length > 0 && (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className={`grid grid-cols-2 gap-2.5 ${demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}`}>
             {emotions.map((em) => (
               <div key={em.label} className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-2.5">
                 <div className="flex items-center justify-between text-[11px] mb-1">
@@ -418,6 +405,19 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
             ))}
           </div>
         )}
+
+        {demoMode && (
+          <a
+            href={checkoutUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/12 px-3 py-2.5 text-xs font-semibold text-cyan-200 active:scale-[0.98] transition"
+          >
+            <Lock className="h-3.5 w-3.5" />
+            Assinar para ver emoções
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        )}
       </div>
 
       {/* Baseline comparison card when user calibrated a voice */}
@@ -429,7 +429,7 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
               Comparação com "{baselineCmp.label}"
             </h3>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+          <div className={`grid grid-cols-3 gap-2 text-center text-[11px] ${demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}`}>
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
               <div className="text-slate-400 text-[10px]">Pitch</div>
               <div className="font-mono-tabular font-bold text-white mt-0.5">
@@ -454,7 +454,9 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
 
       {/* Timeline Chart + Interactive Playback */}
       <div className="space-y-2.5">
-        <TimelineChart timeline={analysis.timeline} color={theme.color} playProgress={playProgress} />
+        <div className={demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}>
+          <TimelineChart timeline={analysis.timeline} color={theme.color} playProgress={playProgress} />
+        </div>
         {audioUrl && (
           <div className="panel-forensic rounded-2xl p-3 flex items-center gap-3">
             <audio
@@ -501,7 +503,7 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
               {metrics.neural_windows.length} janelas
             </span>
           </div>
-          <div className="space-y-1.5">
+          <div className={`space-y-1.5 ${demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}`}>
             {metrics.neural_windows.map((w, idx) => (
               <div
                 key={idx}
@@ -537,11 +539,13 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
             <Waves className="h-3.5 w-3.5 text-cyan-400" />
             Micro-Tremor
           </div>
-          <div className="font-mono-tabular text-xl font-bold text-white">
-            {metrics.micro_tremor ?? 0}<span className="text-xs text-slate-500 ml-0.5">/100</span>
-          </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
-            Shimmer: {metrics.shimmer_pct ?? '—'}%
+          <div className={demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}>
+            <div className="font-mono-tabular text-xl font-bold text-white">
+              {metrics.micro_tremor ?? 0}<span className="text-xs text-slate-500 ml-0.5">/100</span>
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5">
+              Shimmer: {metrics.shimmer_pct ?? '—'}%
+            </div>
           </div>
         </div>
 
@@ -550,11 +554,13 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
             <Activity className="h-3.5 w-3.5 text-amber-400" />
             Jitter (Pitch)
           </div>
-          <div className="font-mono-tabular text-xl font-bold text-white">
-            {metrics.jitter_pct ?? 0}<span className="text-xs text-slate-500 ml-0.5">%</span>
-          </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
-            HNR: {metrics.hnr_db ?? '—'} dB
+          <div className={demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}>
+            <div className="font-mono-tabular text-xl font-bold text-white">
+              {metrics.jitter_pct ?? 0}<span className="text-xs text-slate-500 ml-0.5">%</span>
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5">
+              HNR: {metrics.hnr_db ?? '—'} dB
+            </div>
           </div>
         </div>
 
@@ -563,11 +569,13 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
             <PauseCircle className="h-3.5 w-3.5 text-emerald-400" />
             Pausas
           </div>
-          <div className="font-mono-tabular text-xl font-bold text-white">
-            {metrics.pause_ratio_pct ?? 0}<span className="text-xs text-slate-500 ml-0.5">%</span>
-          </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
-            {metrics.pause_bursts ?? 0} hesitação(ões)
+          <div className={demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}>
+            <div className="font-mono-tabular text-xl font-bold text-white">
+              {metrics.pause_ratio_pct ?? 0}<span className="text-xs text-slate-500 ml-0.5">%</span>
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5">
+              {metrics.pause_bursts ?? 0} hesitação(ões)
+            </div>
           </div>
         </div>
 
@@ -576,13 +584,15 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
             <Gauge className="h-3.5 w-3.5 text-rose-400" />
             Frequência Média
           </div>
-          <div className="font-mono-tabular text-xl font-bold text-white">
-            {metrics.pitch_mean_hz ?? 0}<span className="text-xs text-slate-500 ml-0.5">Hz</span>
-          </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
-            {metrics.pitch_std_semitones !== undefined
-              ? `±${metrics.pitch_std_semitones} semitons`
-              : `Variação ±${metrics.pitch_std_hz ?? 0} Hz`}
+          <div className={demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}>
+            <div className="font-mono-tabular text-xl font-bold text-white">
+              {metrics.pitch_mean_hz ?? 0}<span className="text-xs text-slate-500 ml-0.5">Hz</span>
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5">
+              {metrics.pitch_std_semitones !== undefined
+                ? `±${metrics.pitch_std_semitones} semitons`
+                : `Variação ±${metrics.pitch_std_hz ?? 0} Hz`}
+            </div>
           </div>
         </div>
       </div>
@@ -593,7 +603,7 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
           <h3 className="font-display text-sm font-semibold text-white">
             Observações Acústicas
           </h3>
-          <ul className="space-y-2">
+          <ul className={`space-y-2 ${demoMode ? 'blur-[6px] select-none pointer-events-none' : ''}`}>
             {analysis.insights.map((line, i) => (
               <li key={i} className="flex items-start gap-2.5 text-xs text-slate-300 leading-relaxed">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400" />
@@ -601,6 +611,18 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
               </li>
             ))}
           </ul>
+          {demoMode && (
+            <a
+              href={checkoutUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-3 text-xs font-bold text-slate-950 active:scale-[0.98] transition"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Assinar para Liberar Todas as Análises
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
         </div>
       )}
 
@@ -663,8 +685,6 @@ export default function ResultView({ analysis, audioUrl = null, demoMode = false
         <span>
           Análise baseada em marcadores acústicos (estresse vocal, micro-tremores, jitter e pausas) para fins de entretenimento e curiosidade. Não constitui laudo pericial oficial.
         </span>
-      </div>
-      </div>
       </div>
     </div>
   );
