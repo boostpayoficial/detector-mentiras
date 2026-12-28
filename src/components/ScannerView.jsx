@@ -22,6 +22,7 @@ import SessionView from './SessionView.jsx';
 import { startRealtimeCapture, analyzeAudioFile } from '../audio/voiceAnalyzer.js';
 import { isEmotionModelLoaded, isEmotionModelCached, loadEmotionModel } from '../audio/emotionModel.js';
 import { api } from '../api.js';
+import { demoStorage } from '../utils/demoStorage.js';
 
 function formatTimer(seconds) {
   const m = Math.floor(seconds / 60);
@@ -29,7 +30,8 @@ function formatTimer(seconds) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export default function ScannerView({ onSaved }) {
+export default function ScannerView({ demoMode = false, onSaved }) {
+  const store = demoMode ? demoStorage : api;
   const [mode, setMode] = useState('record'); // 'record' | 'upload' | 'session'
   const [title, setTitle] = useState('');
   const [recording, setRecording] = useState(false);
@@ -73,7 +75,7 @@ export default function ScannerView({ onSaved }) {
 
   useEffect(() => {
     let active = true;
-    api.listBaselines()
+    store.listBaselines()
       .then((res) => { if (active) setBaselines(res.baselines || []); })
       .catch(() => {});
 
@@ -109,7 +111,7 @@ export default function ScannerView({ onSaved }) {
     const cleanTitle = title.trim() || fallbackTitle;
     // Strip internal blob before sending JSON to server
     const { _audioBlob, ...cleanReport } = report;
-    const savedRes = await api.createAnalysis({
+    const savedRes = await store.createAnalysis({
       ...cleanReport,
       title: cleanTitle,
     });
@@ -247,7 +249,7 @@ export default function ScannerView({ onSaved }) {
     try {
       const report = await cap.stop();
       const m = report.metrics || {};
-      const res = await api.createBaseline({
+      const res = await store.createBaseline({
         label: calibLabel.trim(),
         pitch_mean_hz: m.pitch_mean_hz || 0,
         jitter_pct: m.jitter_pct || 0,
@@ -270,7 +272,7 @@ export default function ScannerView({ onSaved }) {
 
   async function handleDeleteBaseline(id) {
     try {
-      await api.deleteBaseline(id);
+      await store.deleteBaseline(id);
       setBaselines((prev) => prev.filter((b) => b.id !== id));
       if (String(selectedBaselineId) === String(id)) setSelectedBaselineId('');
     } catch {
@@ -283,6 +285,7 @@ export default function ScannerView({ onSaved }) {
       <ResultView
         analysis={result}
         audioUrl={resultAudioUrl}
+        demoMode={demoMode}
         onBack={() => {
           setResult(null);
           clearResultAudio();
@@ -406,7 +409,7 @@ export default function ScannerView({ onSaved }) {
       </div>
 
       {mode === 'session' ? (
-        <SessionView selectedBaseline={selectedBaseline} onSaved={onSaved} />
+        <SessionView demoMode={demoMode} selectedBaseline={selectedBaseline} onSaved={onSaved} />
       ) : (
         <>
           {/* Optional subject title */}

@@ -35,7 +35,7 @@ function getBadgeStyle(lieProb) {
   return 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30';
 }
 
-export default function HistoryView({ items, loading, onRefresh, onDelete }) {
+export default function HistoryView({ items, loading, demoMode = false, onRefresh, onDelete }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
   const [compareMode, setCompareMode] = useState(false);
@@ -46,6 +46,7 @@ export default function HistoryView({ items, loading, onRefresh, onDelete }) {
     return (
       <ResultView
         analysis={selected}
+        demoMode={demoMode}
         onBack={() => setSelected(null)}
         onDelete={async (id) => {
           await onDelete(id);
@@ -107,7 +108,7 @@ export default function HistoryView({ items, loading, onRefresh, onDelete }) {
         </button>
       </div>
 
-      {items.length >= 2 && (
+      {!demoMode && items.length >= 2 && (
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -179,14 +180,22 @@ export default function HistoryView({ items, loading, onRefresh, onDelete }) {
                     <p className="text-sm font-semibold text-white truncate">
                       {item.title}
                     </p>
-                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-mono-tabular font-semibold ${getBadgeStyle(item.lie_probability)}`}>
-                      {item.lie_probability}%
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-mono-tabular font-semibold ${getBadgeStyle(item.lie_probability)} ${
+                        demoMode ? 'blur-[5px] select-none' : ''
+                      }`}
+                    >
+                      {demoMode ? '••%' : `${item.lie_probability}%`}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1">
-                    <span className="truncate">{item.verdict}</span>
+                    <span className={`truncate ${demoMode ? 'blur-[4px] select-none' : ''}`}>
+                      {demoMode ? 'Resultado bloqueado' : item.verdict}
+                    </span>
                     <span>·</span>
-                    <span className="text-cyan-300/90 shrink-0">{item.emotion}</span>
+                    <span className={`text-cyan-300/90 shrink-0 ${demoMode ? 'blur-[4px] select-none' : ''}`}>
+                      {demoMode ? 'Assinar' : item.emotion}
+                    </span>
                   </div>
                   <div className="flex items-center gap-1 text-[10px] font-mono-tabular text-slate-500 mt-1">
                     <Clock className="h-3 w-3" />

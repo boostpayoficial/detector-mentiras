@@ -15,8 +15,7 @@ import {
 } from 'lucide-react';
 import Logo from './Logo.jsx';
 import { api } from '../api.js';
-
-const CHECKOUT_URL = 'https://checkout.instaboost.com.br/checkout/voxtruth';
+import { buildTrackedCheckoutUrl } from '../utils/checkoutUrl.js';
 
 export default function LoginScreen({ onAuthenticated }) {
   // 'email' | 'password' | 'set_password'
@@ -164,7 +163,7 @@ export default function LoginScreen({ onAuthenticated }) {
               </div>
               {isExpired && (
                 <a
-                  href={CHECKOUT_URL}
+                  href={buildTrackedCheckoutUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-3 text-xs font-bold text-slate-950 active:scale-[0.98] transition"

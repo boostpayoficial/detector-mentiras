@@ -10,9 +10,13 @@ import {
   CheckCircle2,
   AlertCircle,
   MessageSquareText,
+  Lock,
+  ExternalLink,
 } from 'lucide-react';
 import { startRealtimeCapture } from '../audio/voiceAnalyzer.js';
 import { api } from '../api.js';
+import { demoStorage } from '../utils/demoStorage.js';
+import { buildTrackedCheckoutUrl } from '../utils/checkoutUrl.js';
 
 const DEFAULT_QUESTIONS = [
   'Você escondeu alguma coisa hoje?',
@@ -20,7 +24,9 @@ const DEFAULT_QUESTIONS = [
   'Falou a verdade na sua última desculpa?',
 ];
 
-export default function SessionView({ selectedBaseline, onSaved }) {
+export default function SessionView({ demoMode = false, selectedBaseline, onSaved }) {
+  const store = demoMode ? demoStorage : api;
+  const checkoutUrl = buildTrackedCheckoutUrl();
   const [phase, setPhase] = useState('setup'); // 'setup' | 'running' | 'done'
   const [questions, setQuestions] = useState(DEFAULT_QUESTIONS);
   const [newQ, setNewQ] = useState('');
@@ -88,7 +94,7 @@ export default function SessionView({ selectedBaseline, onSaved }) {
           if (info?.text) setProgressText(info.text);
         },
       });
-      const savedRes = await api.createAnalysis({
+      const savedRes = await store.createAnalysis({
         ...report,
         title: `P&R #${currentIndex + 1}: ${question.slice(0, 48)}`,
       });
@@ -131,7 +137,25 @@ export default function SessionView({ selectedBaseline, onSaved }) {
           )}
         </div>
 
-        <div className="space-y-2.5">
+        {demoMode && (
+          <div className="rounded-3xl border border-cyan-400/45 bg-cyan-500/10 p-4 text-center space-y-2.5">
+            <Lock className="h-6 w-6 text-cyan-300 mx-auto" />
+            <p className="text-xs text-slate-200 leading-relaxed">
+              Ranking concluído! Assine o <strong className="text-cyan-200">VoxTruth</strong> para revelar as porcentagens e emoções de cada resposta.
+            </p>
+            <a
+              href={checkoutUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 py-3 text-xs font-bold text-slate-950"
+            >
+              Assinar e Ver Ranking
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
+
+        <div className={`space-y-2.5 ${demoMode ? 'blur-md select-none pointer-events-none' : ''}`}>
           {ranked.map((entry, idx) => (
             <div key={entry.analysis.id} className="panel-forensic rounded-2xl p-3.5 flex items-center gap-3">
               <span

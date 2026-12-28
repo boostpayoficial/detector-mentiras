@@ -18,8 +18,12 @@ import {
   Pause,
   Loader2,
   SlidersHorizontal,
+  Lock,
+  ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 import { shareOrDownloadCard } from '../utils/shareCard.js';
+import { buildTrackedCheckoutUrl } from '../utils/checkoutUrl.js';
 
 function getVerdictTheme(lieProb) {
   if (lieProb >= 72) {
@@ -132,13 +136,14 @@ function TimelineChart({ timeline = [], color, playProgress = null }) {
   );
 }
 
-export default function ResultView({ analysis, audioUrl = null, onBack, onDelete }) {
+export default function ResultView({ analysis, audioUrl = null, demoMode = false, onBack, onDelete }) {
   const [copied, setCopied] = useState(false);
   const [generatingCard, setGeneratingCard] = useState(false);
   const [cardDone, setCardDone] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [playProgress, setPlayProgress] = useState(null);
   const audioRef = useRef(null);
+  const checkoutUrl = buildTrackedCheckoutUrl();
 
   useEffect(() => {
     return () => {
@@ -225,30 +230,34 @@ export default function ResultView({ analysis, audioUrl = null, onBack, onDelete
         </button>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={generatingCard}
-            onClick={handleCardShare}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-3 py-2 text-xs font-bold text-slate-950 active:scale-95 transition disabled:opacity-60"
-          >
-            {generatingCard ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : cardDone ? (
-              <Check className="h-3.5 w-3.5" />
-            ) : (
-              <ImageIcon className="h-3.5 w-3.5" />
-            )}
-            {cardDone ? 'Pronto!' : 'Card Stories'}
-          </button>
+          {!demoMode && (
+            <>
+              <button
+                type="button"
+                disabled={generatingCard}
+                onClick={handleCardShare}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-3 py-2 text-xs font-bold text-slate-950 active:scale-95 transition disabled:opacity-60"
+              >
+                {generatingCard ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : cardDone ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <ImageIcon className="h-3.5 w-3.5" />
+                )}
+                {cardDone ? 'Pronto!' : 'Card Stories'}
+              </button>
 
-          <button
-            type="button"
-            onClick={handleShare}
-            className="inline-flex items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-2 text-cyan-200 active:scale-95 transition"
-            aria-label="Copiar texto"
-          >
-            {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-          </button>
+              <button
+                type="button"
+                onClick={handleShare}
+                className="inline-flex items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-2 text-cyan-200 active:scale-95 transition"
+                aria-label="Copiar texto"
+              >
+                {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+              </button>
+            </>
+          )}
 
           {onDelete && (
             <button
@@ -262,6 +271,38 @@ export default function ResultView({ analysis, audioUrl = null, onBack, onDelete
           )}
         </div>
       </div>
+
+      {/* Wrapper that blurs actual results & displays Paywall overlay in demo mirror mode */}
+      <div className="relative">
+        {demoMode && (
+          <div className="sticky top-24 z-30 mb-[-260px] px-2 pt-8">
+            <div className="rounded-3xl border border-cyan-400/55 bg-[#07101b]/94 backdrop-blur-md p-5 text-center shadow-[0_24px_70px_-10px_rgba(0,0,0,0.95),0_0_40px_-10px_rgba(0,240,255,0.5)] space-y-3">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-300">
+                <Lock className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="font-display text-lg font-bold text-white">
+                  Resultado Bloqueado
+                </h3>
+                <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                  Sua análise está pronta! Assine o <strong className="text-cyan-200">VoxTruth</strong> para revelar a probabilidade de verdade ou mentira, o estado emocional e todos os detalhes.
+                </p>
+              </div>
+              <a
+                href={checkoutUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-3.5 text-sm font-bold text-slate-950 shadow-[0_8px_28px_-6px_rgba(0,240,255,0.6)] active:scale-[0.98] transition"
+              >
+                <Sparkles className="h-4 w-4" />
+                Assinar e Ver Resultado
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            </div>
+          </div>
+        )}
+
+        <div className={`space-y-4 ${demoMode ? 'blur-md select-none pointer-events-none opacity-75' : ''}`}>
 
       {/* Hero Verdict Card */}
       <div className="panel-forensic rounded-3xl p-5 relative overflow-hidden">
@@ -622,6 +663,8 @@ export default function ResultView({ analysis, audioUrl = null, onBack, onDelete
         <span>
           Análise baseada em marcadores acústicos (estresse vocal, micro-tremores, jitter e pausas) para fins de entretenimento e curiosidade. Não constitui laudo pericial oficial.
         </span>
+      </div>
+      </div>
       </div>
     </div>
   );
