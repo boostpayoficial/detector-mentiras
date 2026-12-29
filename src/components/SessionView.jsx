@@ -24,8 +24,8 @@ const DEFAULT_QUESTIONS = [
   'Falou a verdade na sua última desculpa?',
 ];
 
-export default function SessionView({ demoMode = false, selectedBaseline, onSaved }) {
-  const store = demoMode ? demoStorage : api;
+export default function SessionView({ demoMode = false, storageAdapter = null, selectedBaseline, onSaved }) {
+  const store = storageAdapter || (demoMode ? demoStorage : api);
   const checkoutUrl = buildTrackedCheckoutUrl();
   const [phase, setPhase] = useState('setup'); // 'setup' | 'running' | 'done'
   const [questions, setQuestions] = useState(DEFAULT_QUESTIONS);

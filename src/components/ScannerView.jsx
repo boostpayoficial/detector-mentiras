@@ -30,8 +30,8 @@ function formatTimer(seconds) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export default function ScannerView({ demoMode = false, onSaved }) {
-  const store = demoMode ? demoStorage : api;
+export default function ScannerView({ demoMode = false, storageAdapter = null, onSaved }) {
+  const store = storageAdapter || (demoMode ? demoStorage : api);
   const [mode, setMode] = useState('record'); // 'record' | 'upload' | 'session'
   const [title, setTitle] = useState('');
   const [recording, setRecording] = useState(false);
@@ -409,7 +409,12 @@ export default function ScannerView({ demoMode = false, onSaved }) {
       </div>
 
       {mode === 'session' ? (
-        <SessionView demoMode={demoMode} selectedBaseline={selectedBaseline} onSaved={onSaved} />
+        <SessionView
+          demoMode={demoMode}
+          storageAdapter={store}
+          selectedBaseline={selectedBaseline}
+          onSaved={onSaved}
+        />
       ) : (
         <>
           {/* Optional subject title */}
