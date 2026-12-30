@@ -1,4 +1,6 @@
-const CACHE_NAME = 'voxtruth-shell-v2';
+const CACHE_NAME = 'voxtruth-shell-v3';
+const SHARED_CACHE_NAME = 'voxtruth-shared-v1';
+const SHARED_AUDIO_KEY = '/__shared_audio__';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -18,7 +20,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key !== CACHE_NAME && key !== SHARED_CACHE_NAME)
           .map((key) => caches.delete(key)),
       ),
     ),
@@ -28,9 +30,34 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
+
+  // Android Web Share Target API: receive audio shared from WhatsApp
+  if (request.method === 'POST' && url.pathname === '/share-target') {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await request.formData();
+          const audioFile = formData.get('audio');
+          if (audioFile && typeof audioFile !== 'string') {
+            const cache = await caches.open(SHARED_CACHE_NAME);
+            const headers = new Headers({
+              'Content-Type': audioFile.type || 'audio/ogg',
+              'X-Shared-Filename': encodeURIComponent(audioFile.name || 'audio-whatsapp.ogg'),
+            });
+            await cache.put(SHARED_AUDIO_KEY, new Response(audioFile, { headers }));
+            return Response.redirect('/?shared=1', 303);
+          }
+        } catch {
+          // fall through to safe redirect
+        }
+        return Response.redirect('/', 303);
+      })(),
+    );
+    return;
+  }
+
+  if (request.method !== 'GET') return;
 
   // CRITICAL SECURITY: NEVER cache API responses or user-specific data!
   if (url.pathname.startsWith('/api/')) {

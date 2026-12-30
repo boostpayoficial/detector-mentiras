@@ -190,11 +190,8 @@ export default function ScannerView({ demoMode = false, storageAdapter = null, o
     }
   }
 
-  async function handleFileChange(e) {
-    const file = e.target.files?.[0];
-    if (fileInputRef.current) fileInputRef.current.value = '';
+  async function processUploadedFile(file) {
     if (!file) return;
-
     setError('');
     setErrorKind('error');
     setResult(null);
@@ -222,6 +219,42 @@ export default function ScannerView({ demoMode = false, storageAdapter = null, o
       setProgressInfo(null);
     }
   }
+
+  async function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    await processUploadedFile(file);
+  }
+
+  // Pick up audio shared directly from WhatsApp via Android Web Share Target API
+  useEffect(() => {
+    if (demoMode || typeof window === 'undefined' || typeof caches === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('shared') !== '1') return;
+
+    // Clean query string immediately so reload doesn't re-run analysis
+    params.delete('shared');
+    const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+
+    (async () => {
+      try {
+        const cache = await caches.open('voxtruth-shared-v1');
+        const res = await cache.match('/__shared_audio__');
+        if (!res) return;
+        const rawName = res.headers.get('X-Shared-Filename') || 'audio-whatsapp.ogg';
+        const fileName = decodeURIComponent(rawName);
+        const contentType = res.headers.get('Content-Type') || 'audio/ogg';
+        const blob = await res.blob();
+        // Immediately purge transient cache entry so no audio lingers across accounts
+        await cache.delete('/__shared_audio__');
+        const sharedFile = new File([blob], fileName, { type: contentType });
+        await processUploadedFile(sharedFile);
+      } catch {
+        // ignore
+      }
+    })();
+  }, []);
 
   async function handleStartCalibration() {
     if (!calibLabel.trim()) {

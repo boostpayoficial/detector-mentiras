@@ -37,6 +37,11 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'detector-mentiras', time: new Date().toISOString() });
 });
 
+// Fallback if Web Share Target POST hits the server before Service Worker activation
+app.post('/share-target', (_req, res) => {
+  res.redirect(303, '/');
+});
+
 app.use('/api/auth', authRoutes);
 app.use('/api/analyses', analysesRoutes);
 app.use('/api/admin', adminRoutes);
